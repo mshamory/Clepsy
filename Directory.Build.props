@@ -1,0 +1,12 @@
+<Project>
+  <!-- Settings shared by every project in Clepsy.sln (imported automatically by MSBuild). -->
+  <PropertyGroup>
+    <!--
+      The one place the version lives. Release builds override it from the git tag:
+        msbuild Clepsy.sln -p:ClepsyVersion=1.2.3   (scripts/build.ps1 -Version 1.2.3)
+      Must be MAJOR.MINOR.PATCH (it also becomes the Win32 FILEVERSION).
+    -->
+    <ClepsyVersion Condition="'$(ClepsyVersion)' == ''">0.1.0</ClepsyVersion>
+    <ClepsyRoot>$(MSBuildThisFileDirectory)</ClepsyRoot>
+  </PropertyGroup>
+</Project>

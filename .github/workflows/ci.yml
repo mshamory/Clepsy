@@ -1,0 +1,45 @@
+# Build and test every push to main and every pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & test (${{ matrix.configuration }})
+    # windows-2025 ships Visual Studio with the C++ toolset and Windows SDK 10.0.26100.
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: packages
+          key: nuget-${{ hashFiles('src/app/packages.config') }}
+
+      - name: Build and run unit tests
+        shell: powershell
+        run: ./scripts/build.ps1 -Configuration ${{ matrix.configuration }} -Package
+
+      - name: Upload app
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clepsy-${{ github.sha }}-x64
+          path: build/dist/*.zip
+          retention-days: 14

@@ -9,6 +9,7 @@
 #include "Shell.h"
 #include "ViewModels/AppState.h"
 #include "ViewModels/MediaSessionVm.h"
+#include "Version.g.h"
 
 using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
@@ -27,7 +28,7 @@ void SettingsPage::InitializeComponent() {
     for (int i = 0; i < 3; ++i)
         if (theme == kThemes[i]) index = i;
     ThemeBox().SelectedIndex(index);
-    VersionText().Text(L"Version 0.1.0");
+    VersionText().Text(L"Version " CLEPSY_VERSION_WSTRING);
 }
 
 void SettingsPage::ThemeBox_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const&) {

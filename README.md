@@ -10,33 +10,45 @@ Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](d
 
 | Tool | Install |
 |---|---|
-| Visual Studio 2026 Build Tools with the C++ workload (MSVC v145, Windows SDK 10.0.26100) and the **WinUI application development** C++ tools | `winget install Microsoft.VisualStudio.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC.BuildTools --includeRecommended"` |
-| CMake ≥ 3.28 | `winget install Kitware.CMake` |
-| Ninja | `winget install Ninja-build.Ninja` |
+| Visual Studio 2026 (or 2022) Build Tools with the C++ workload (MSVC, Windows SDK 10.0.26100) and the **WinUI application development** C++ tools | `winget install Microsoft.VisualStudio.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC.BuildTools --includeRecommended"` |
 | Git | `winget install Git.Git` |
 
-NuGet packages (Windows App SDK, C++/WinRT, SDK build tools) are restored into `packages\` by the build script; no NuGet CLI is needed.
+Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit tests (`tests/CoreTests.vcxproj`). NuGet packages (Windows App SDK, C++/WinRT, SDK build tools) are restored into `packages\` by the build script; no NuGet CLI is needed.
 
 ## Build
 
 ```powershell
-.\scripts\build.ps1                       # engine tests (CMake) + app (MSBuild), Debug
-.\scripts\build.ps1 -Preset release -Run  # Release build, then launch
+.\scripts\build.ps1                               # Debug build + unit tests
+.\scripts\build.ps1 -Configuration Release -Run   # Release build, then launch
+.\scripts\build.ps1 -Configuration Release -Version 1.2.3 -Package
 ```
+
+`-Package` writes `build\dist\Clepsy-<version>-x64.zip` (the app) and `…-symbols.zip` (the `.pdb`). `-SkipTests` skips the unit tests.
 
 If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
 
-The app is at `build\app\x64\<Configuration>\Clepsy.exe`. It is unpackaged and self-contained: copy the whole folder to run it elsewhere, no runtime install needed.
+The app is at `build\app\x64\<Configuration>\Clepsy.exe` and the tests at `build\tests\x64\<Configuration>\clepsy_core_tests.exe`. The app is unpackaged and self-contained: copy the whole folder (or unzip the package) to run it elsewhere, no runtime install needed.
 
 By hand, from a developer shell (`. .\scripts\dev-shell.ps1`):
 
 ```powershell
-cmake --preset debug; cmake --build --preset debug; ctest --preset debug
 msbuild Clepsy.sln -t:restore -p:RestorePackagesConfig=true -p:Platform=x64
 msbuild Clepsy.sln -m -p:Configuration=Debug -p:Platform=x64
 ```
 
 `Clepsy.sln` also opens in Visual Studio.
+
+## Versions and releases
+
+The version lives in `Directory.Build.props` (`ClepsyVersion`, `MAJOR.MINOR.PATCH`). It is stamped into `Clepsy.exe`'s file properties and shown on the Settings page; `-Version` (or `msbuild -p:ClepsyVersion=…`) overrides it.
+
+GitHub Actions:
+- **CI** (`.github/workflows/ci.yml`): every push to `main` and every pull request builds Debug and Release and runs the unit tests. The Release zip is attached to the run as an artifact.
+- **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` builds that version, runs the tests and publishes a GitHub release with the app and symbols zips and generated notes.
+
+```powershell
+git tag v0.2.0; git push origin v0.2.0
+```
 
 ## Layout
 

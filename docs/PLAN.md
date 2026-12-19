@@ -22,12 +22,12 @@ Clepsy is a small, fast, native Windows 11 app for **alarms, countdowns and stop
 | Concern | Choice | Why |
 |---|---|---|
 | Language | **C++20** (MSVC 19.5x) | First-class Windows SDK access. C++/WinRT headers ship with the SDK, so no binding layer is needed. |
-| Build | **MSBuild + NuGet** (`Clepsy.sln`) for the app; **CMake 3.28+ & Ninja** (`CMakePresets.json`) for the engine and its tests | The XAML compiler and C++/WinRT tooling are MSBuild-only. The engine stays CMake-built and IDE-neutral; the app compiles `src/core` directly. `scripts/build.ps1` runs both. |
+| Build | **MSBuild + NuGet** (`Clepsy.sln`: the app and the engine tests) | The XAML compiler and C++/WinRT tooling are MSBuild-only, so one build system covers everything. `scripts/build.ps1` restores, builds, tests and packages; GitHub Actions run it for CI and tagged releases. |
 | WinRT projection | **C++/WinRT** from Windows SDK 10.0.26100 | `Windows.Media` (SMTC), `Windows.UI.Notifications` (toasts), `Windows.Media.Control` (other apps' sessions). |
 | UI | **WinUI 3** (Windows App SDK 1.7, C++/WinRT), unpackaged and self-contained | The design (`migration/`) is WinUI 3 XAML, so pages and styles port almost directly. Fluent controls, Mica, theming, DPI and accessibility come built in. Self-contained deployment means no separate runtime install. Win32 + Direct2D was the M0 approach; it was replaced to match the design. |
 | Persistence | JSON in `%LOCALAPPDATA%\Clepsy\timers.json` (via `Windows.Data.Json` to avoid a dependency) | Human-readable, written atomically (write temp file, then `ReplaceFileW`). |
 | Audio | **XAudio2** for alarm sounds with gradual volume ramp; WAV/OGG assets embedded as resources | Low latency, mixes with other audio, plays to the default endpoint. |
-| Tests | CTest. The current hand-rolled runner moves to **Catch2** via `FetchContent` in M1 | The engine is pure logic with injected time, so it is fully unit-testable. |
+| Tests | `tests/CoreTests.vcxproj`, a console exe run by `build.ps1` and CI. The hand-rolled runner may move to **Catch2** (NuGet or vendored) in M1 | The engine is pure logic with injected time, so it is fully unit-testable. |
 | Packaging | Unpackaged first (portable exe). **MSIX** in M5 | MSIX gives an AUMID (toasts), a Start tile, auto-update and Store eligibility. |
 
 Rust with `windows-rs` was the alternative. It was rejected for v1 because C++/WinRT gives the most direct access to SMTC/interop COM interfaces and has the most samples. The engine is deliberately isolated, so this decision only affects the shell.
@@ -139,11 +139,12 @@ A countdown that was running when the app closed resumes with `elapsed += now - 
 
 ```
 Clepsy/
-├─ Clepsy.sln       WinUI 3 app (MSBuild); packages/ is the NuGet restore folder
-├─ CMakeLists.txt, CMakePresets.json   engine + tests
+├─ Clepsy.sln       app + tests (MSBuild); packages/ is the NuGet restore folder
+├─ Directory.Build.props   shared settings, including the version
 ├─ src/core/        engine: Instant, Timer, TimerEngine, Format   (no Win32)
 ├─ src/app/         WinUI 3 app: pages (*.xaml), Controls/, ViewModels/, Services/, Assets/, Styles/
-├─ tests/           core unit tests (CTest)
+├─ tests/           core unit tests (CoreTests.vcxproj)
+├─ .github/         CI and release workflows
 ├─ scripts/         dev-shell.ps1 (MSVC env), build.ps1
 └─ docs/PLAN.md     this file
 ```
@@ -152,13 +153,13 @@ Clepsy/
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | Skeleton *(done)* | CMake/Ninja/MSVC build. Core engine plus tests. D2D window lists demo timers. SMTC shows the selected timer, and media keys toggle and cycle it. |
+| M0 | Skeleton *(done)* | MSVC build. Core engine plus tests. D2D window lists demo timers. SMTC shows the selected timer, and media keys toggle and cycle it. |
 | M1 | Core complete | Catch2. Quick-add parser. Countdown +/- adjust. Repeating-alarm edge cases (DST, TZ change, PC asleep across the fire time). JSON store round-trip. |
 | **M2** | **Real UI** *(in progress)* | Done: WinUI 3 port of the design (all pages, dialogs, Mica, theming, compact overlay, JSON persistence, in-app alarm sound). Left: tray icon, taskbar progress. |
 | M3 | Scheduling & power | Waitable-timer scheduler, wake-from-sleep, `WM_TIMECHANGE`/resume handling, zero-wakeup idle verified with `powercfg /energy` / WPA. |
 | M4 | Notifications & sound | XAudio2 alarm playback with ramp. Toasts with actions (COM activator). Scheduled toasts when closed. Start-menu shortcut/AUMID. |
 | M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
-| M6 | Ship | MSIX packaging and signing, winget manifest, GitHub Actions CI (windows-latest: configure, build, test), crash reporting via minidumps, accessibility pass. |
+| M6 | Ship | MSIX packaging and signing, winget manifest, crash reporting via minidumps, accessibility pass. |
 
 ## 6. Open questions
 - License (MIT vs. Apache-2.0) and whether to publish to the Microsoft Store.

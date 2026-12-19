@@ -1,0 +1,48 @@
+# Publish a GitHub release when a version tag is pushed:
+#   git tag v1.2.3; git push origin v1.2.3
+# The tag sets the version stamped into Clepsy.exe and the Settings page.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}'.TrimStart('v')
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: packages
+          key: nuget-${{ hashFiles('src/app/packages.config') }}
+
+      - name: Build, test and package
+        shell: powershell
+        run: ./scripts/build.ps1 -Configuration Release -Version ${{ steps.version.outputs.value }} -Package
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.version.outputs.value }}'
+          gh release create '${{ github.ref_name }}' `
+            "build/dist/Clepsy-$v-x64.zip" `
+            "build/dist/Clepsy-$v-x64-symbols.zip" `
+            --title "Clepsy $v" `
+            --generate-notes `
+            --verify-tag
