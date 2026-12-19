@@ -18,7 +18,7 @@ void Glyph::EnsureProperties() {
     s_kind = DependencyProperty::Register(
         L"Kind", xaml_typename<hstring>(), xaml_typename<Clepsy::Glyph>(),
         PropertyMetadata{nullptr, [](DependencyObject const& d, DependencyPropertyChangedEventArgs const&) {
-                             get_self<Glyph>(d.as<Clepsy::Glyph>())->UpdateGeometry();
+                             get_self<Glyph>(d.as<Clepsy::Glyph>())->UpdateGlyph();
                          }});
 }
 
@@ -27,25 +27,22 @@ Glyph::Glyph() {
     Width(16);
     Height(16);
     IsTabStop(false);
-    path_.HorizontalAlignment(HorizontalAlignment::Left);
-    path_.VerticalAlignment(VerticalAlignment::Top);
 
-    // Fill follows the control's (inherited) Foreground.
+    // A Segoe Fluent Icons glyph at its design size (16), scaled to the control's
+    // Width/Height; it is drawn in the control's (inherited) Foreground.
+    icon_.FontFamily(clepsy::icons::SymbolFont());
+    icon_.FontSize(16);
     Data::Binding binding;
     binding.Source(*this);
     binding.Path(PropertyPath{L"Foreground"});
-    path_.SetBinding(Shapes::Shape::FillProperty(), binding);
+    icon_.SetBinding(Controls::IconElement::ForegroundProperty(), binding);
 
-    Controls::Grid box;
-    box.Width(20);
-    box.Height(20);
-    box.Children().Append(path_);
     Controls::Viewbox viewbox;
     viewbox.Stretch(Media::Stretch::Uniform);
-    viewbox.Child(box);
+    viewbox.Child(icon_);
     Content(viewbox);
 }
 
-void Glyph::UpdateGeometry() { path_.Data(clepsy::icons::Geometry(Kind())); }
+void Glyph::UpdateGlyph() { icon_.Glyph(hstring{clepsy::icons::Glyph(Kind())}); }
 
 } // namespace winrt::Clepsy::implementation

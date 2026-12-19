@@ -57,5 +57,5 @@ git tag v0.2.0; git push origin v0.2.0
 | `src/core/` | Timer engine (countdowns, alarms, stopwatches), no Windows dependencies, unit-tested in `tests/` |
 | `src/app/*.xaml` | Pages, windows and the two card controls; runtime classes in `Views.idl` |
 | `src/app/ViewModels/` | `AppState` (the clock, alerts, saving) and per-item view models |
-| `src/app/Controls/` | `Glyph` (design icons), `ArcRing`, x:Bind helpers |
+| `src/app/Controls/` | `Glyph` (Segoe Fluent Icons by name), `ArcRing`, x:Bind helpers |
 | `src/app/Services/` | Storage, dialogs, alarm sounds, formatting, Clepsy's own media-flyout session |

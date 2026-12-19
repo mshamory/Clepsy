@@ -11,12 +11,12 @@ struct Glyph : GlyphT<Glyph> {
     void Kind(hstring const& v) { SetValue(KindProperty(), box_value(v)); }
     static Microsoft::UI::Xaml::DependencyProperty KindProperty() { EnsureProperties(); return s_kind; }
     static void EnsureProperties();
-    void UpdateGeometry();
+    void UpdateGlyph();
 
 private:
 
     static Microsoft::UI::Xaml::DependencyProperty s_kind;
-    Microsoft::UI::Xaml::Shapes::Path path_;
+    Microsoft::UI::Xaml::Controls::FontIcon icon_;
 };
 
 } // namespace winrt::Clepsy::implementation

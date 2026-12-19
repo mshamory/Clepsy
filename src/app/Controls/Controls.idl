@@ -2,7 +2,7 @@ import "ViewModels\ViewModels.idl";
 
 namespace Clepsy
 {
-    // Draws one of the design's icons scaled to the control's size, in the inherited Foreground.
+    // A Segoe Fluent Icons glyph by name (Controls/Icons.cpp), scaled to the control's size, in the inherited Foreground.
     runtimeclass Glyph : Microsoft.UI.Xaml.Controls.UserControl
     {
         Glyph();

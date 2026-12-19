@@ -58,13 +58,13 @@ void MainWindow::InitializeComponent() {
     const double scale = GetDpiForWindow(hwnd) / 96.0;
     AppWindow().Resize({static_cast<int32_t>(1280 * scale), static_cast<int32_t>(800 * scale)});
 
-    // The design's icons, drawn as PathIcons so the navigation matches the rest of the app.
-    NavOverview().Icon(clepsy::icons::PathIcon(L"Overview"));
-    NavTimers().Icon(clepsy::icons::PathIcon(L"Timer"));
-    NavAlarms().Icon(clepsy::icons::PathIcon(L"Alarm"));
-    NavStopwatch().Icon(clepsy::icons::PathIcon(L"Stopwatch"));
-    NavNowPlaying().Icon(clepsy::icons::PathIcon(L"Music"));
-    NavSettings().Icon(clepsy::icons::PathIcon(L"Settings"));
+    // Segoe Fluent Icons, the same glyphs the rest of the app uses (Controls/Icons.cpp).
+    NavOverview().Icon(clepsy::icons::FontIcon(L"Overview"));
+    NavTimers().Icon(clepsy::icons::FontIcon(L"Timer"));
+    NavAlarms().Icon(clepsy::icons::FontIcon(L"Alarm"));
+    NavStopwatch().Icon(clepsy::icons::FontIcon(L"Stopwatch"));
+    NavNowPlaying().Icon(clepsy::icons::FontIcon(L"Music"));
+    NavSettings().Icon(clepsy::icons::FontIcon(L"Settings"));
 
     Root().ActualThemeChanged([this](auto&&, auto&&) { UpdateCaptionButtonColors(); });
     AppTitleBar().Loaded([this](auto&&, auto&&) { UpdateTitleBarRegions(); });
