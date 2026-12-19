@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "figcraft": {
+      "type": "stdio",
+      "command": "${LOCALAPPDATA}/Programs/ArtCraft/FigCraft/figcraft-cli.exe",
+      "args": [
+        "mcp",
+        "--automation-read-root",
+        "design",
+        "--automation-write-root",
+        "design"
+      ]
+    }
+  }
+}
