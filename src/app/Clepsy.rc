@@ -1,0 +1,28 @@
+#include <winver.h>
+
+// Exe icon (Explorer, taskbar pin) and version info.
+1 ICON "Assets\\AppIcon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     0,1,0,0
+PRODUCTVERSION  0,1,0,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Clepsy - alarms, countdowns and stopwatches"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "ProductName", "Clepsy"
+            VALUE "ProductVersion", "0.1.0"
+            VALUE "OriginalFilename", "Clepsy.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

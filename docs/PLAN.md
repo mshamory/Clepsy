@@ -1,0 +1,166 @@
+# Clepsy — Design & Roadmap
+
+> *Clepsydra* (κλεψύδρα): the ancient Greek water clock, which measured fixed intervals for speeches in court. Clepsy measures yours.
+
+Clepsy is a small, fast, native Windows 11 app for **alarms, countdowns and stopwatches**. You can run as many as you like at once. It plugs into the **system media controls**, so the timer you care about appears in the Windows media flyout, and your keyboard media keys or headset buttons can control it.
+
+## 1. Goals
+
+| Goal | Meaning |
+|---|---|
+| Native & light | Single static `.exe`. No .NET, Electron or WebView. Starts in under 100 ms and idles at roughly 0% CPU. |
+| Many timers | No limit on alarms, countdowns and stopwatches running together. Each has its own label, color and sound. |
+| Media-control integration | The focused timer is a "now playing" session. Play/Pause/Next/Prev from keyboards, headsets and the flyout control it. Alarms can pause your music and then resume it. |
+| Now-playing awareness | Shows the title, position and duration of media playing in other apps (Spotify, browsers, etc.). Enables track-aware timers such as "stop the music at the end of this song". |
+| Reliable alarms | Alarms fire on time even if the app is closed (scheduled toast). They can wake the PC from sleep (waitable timer), and they handle DST and time-zone changes. |
+| Keyboard-first | Every action has a shortcut. A global hotkey opens quick-add (`Ctrl+Alt+T`, then type `25m tea`). |
+
+**Non-goals (for v1):** cloud sync, mobile apps, calendar integration, Pomodoro analytics.
+
+## 2. Technology choices
+
+| Concern | Choice | Why |
+|---|---|---|
+| Language | **C++20** (MSVC 19.5x) | First-class Windows SDK access. C++/WinRT headers ship with the SDK, so no binding layer is needed. |
+| Build | **MSBuild + NuGet** (`Clepsy.sln`) for the app; **CMake 3.28+ & Ninja** (`CMakePresets.json`) for the engine and its tests | The XAML compiler and C++/WinRT tooling are MSBuild-only. The engine stays CMake-built and IDE-neutral; the app compiles `src/core` directly. `scripts/build.ps1` runs both. |
+| WinRT projection | **C++/WinRT** from Windows SDK 10.0.26100 | `Windows.Media` (SMTC), `Windows.UI.Notifications` (toasts), `Windows.Media.Control` (other apps' sessions). |
+| UI | **WinUI 3** (Windows App SDK 1.7, C++/WinRT), unpackaged and self-contained | The design (`migration/`) is WinUI 3 XAML, so pages and styles port almost directly. Fluent controls, Mica, theming, DPI and accessibility come built in. Self-contained deployment means no separate runtime install. Win32 + Direct2D was the M0 approach; it was replaced to match the design. |
+| Persistence | JSON in `%LOCALAPPDATA%\Clepsy\timers.json` (via `Windows.Data.Json` to avoid a dependency) | Human-readable, written atomically (write temp file, then `ReplaceFileW`). |
+| Audio | **XAudio2** for alarm sounds with gradual volume ramp; WAV/OGG assets embedded as resources | Low latency, mixes with other audio, plays to the default endpoint. |
+| Tests | CTest. The current hand-rolled runner moves to **Catch2** via `FetchContent` in M1 | The engine is pure logic with injected time, so it is fully unit-testable. |
+| Packaging | Unpackaged first (portable exe). **MSIX** in M5 | MSIX gives an AUMID (toasts), a Start tile, auto-update and Store eligibility. |
+
+Rust with `windows-rs` was the alternative. It was rejected for v1 because C++/WinRT gives the most direct access to SMTC/interop COM interfaces and has the most samples. The engine is deliberately isolated, so this decision only affects the shell.
+
+## 3. Architecture
+
+```
+┌──────────────────────────────── Clepsy.exe ────────────────────────────────┐
+│  UI thread (STA)                                                           │
+│  ┌──────────────┐  commands   ┌──────────────────┐  events  ┌───────────┐  │
+│  │ MainWindow   │────────────▶│   TimerEngine    │─────────▶│ Notifier  │  │
+│  │ WinUI 3 XAML │◀────────────│ (src/core, pure) │          │ toast+snd │  │
+│  └──────┬───────┘  snapshot   └────────▲─────────┘          └───────────┘  │
+│         │                              │ tick(Instant)                     │
+│  ┌──────▼───────┐   ┌──────────────┐   │   ┌─────────────────────────────┐ │
+│  │ TrayIcon     │   │ Scheduler    │───┘   │ MediaSession (SMTC)         │ │
+│  │ + hotkeys    │   │ waitable tmr │       │ MediaEtiquette (GSMTC)      │ │
+│  └──────────────┘   └──────────────┘       └─────────────────────────────┘ │
+│                       Store (JSON) ◀──── engine state on every change      │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.1 Core (`src/core`, already scaffolded)
+- `Instant` holds both `steady_clock` and `system_clock` readings. Countdowns and stopwatches use the **monotonic** clock (immune to clock adjustments). Alarms use **wall** time in a `std::chrono::time_zone`.
+- `Timer` is one of three kinds. All share a 4-state lifecycle: `Idle → Running ⇄ Paused`, `Running → Ringing → (dismiss|snooze)`.
+- `TimerEngine` provides add/remove/start/pause/reset/lap/dismiss/snooze. `tick(now)` returns ringing events. `timeUntilNextDeadline()` drives scheduling, and `primary()` picks the timer to surface.
+- `next_occurrence()` computes the next alarm firing. It handles weekday masks, DST gaps (fires at the transition) and DST overlaps (fires at the earlier instant).
+- The core never reads a clock, never sleeps and never touches Win32. This is what keeps it testable.
+
+### 3.2 Scheduling: no polling
+- A single **high-resolution waitable timer** (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`) is armed for `min(next deadline, next visible change)`. Visible changes are each second for countdowns, or each 100 ms for a visible stopwatch. A minimised window with no deadline means no wakeups at all.
+- Alarms additionally arm a timer with `fResume = TRUE` so the PC can wake from sleep. This is optional per alarm and subject to the OS "wake timers" power setting.
+- `WM_TIMECHANGE`, `WM_POWERBROADCAST` (resume) and time-zone change notifications trigger a re-tick and recompute alarm `nextFire`.
+- **App closed:** on exit, each armed alarm is registered as a `ScheduledToastNotification` (`ToastNotificationManager::CreateToastNotifier(aumid).AddToSchedule`). The toast has Snooze/Dismiss buttons and its own sound, so alarms still ring with Clepsy closed. Running countdowns get one too.
+
+### 3.3 Media-control integration (the headline feature)
+1. **"Now playing" timer (SMTC).** `ISystemMediaTransportControlsInterop::GetForWindow(hwnd)` gives a desktop app its own `SystemMediaTransportControls`. The focused timer is shown with:
+   - Title = label, Artist = `03:12 left` / `Ringing`, Album = `Clepsy`
+   - Thumbnail = generated progress-ring image (rendered with `RenderTargetBitmap` into an `InMemoryRandomAccessStream`)
+   - Timeline (Start/End/Position), so the flyout draws a progress bar
+   - PlaybackStatus Playing/Paused mirrors Running/Paused
+   - Updated at most once per second, and only while the value changes
+2. **Buttons → actions.** Media buttons arrive on a worker thread and are marshalled to the UI thread with `DispatcherQueue::TryEnqueue`. They map as follows:
+   - Play/Pause: toggle the focused timer. If it is ringing: dismiss.
+   - Next/Prev: cycle focus through the active timers.
+   - Stop: reset.
+   - FastForward/Rewind: add or subtract 1 minute (countdowns).
+   - Double-press Play/Pause while ringing: snooze.
+3. **Media etiquette (GSMTC).** When an alarm fires, `GlobalSystemMediaTransportControlsSessionManager` lists other apps' sessions (Spotify, browser, etc.). Clepsy pauses each one that is *playing*, remembers them, and resumes them after dismiss. This is a per-alarm option: **Pause**, **Duck** (lower its volume through `IAudioSessionManager2` by process id), or **Ignore**.
+4. **Coexistence.** Windows sends media keys to the most recently active session. Clepsy enables its SMTC only while a timer is running or ringing (setting `IsEnabled(false)` otherwise), so it doesn't take the play/pause key from your music player when idle. A setting, **"Media keys control timers"**, can be *Always*, *While a timer is running* (the default) or *Never*.
+
+**Known risk / spike:** desktop SMTC sessions without active audio playback have historically been shown inconsistently in the flyout on some builds. The M0 skeleton wires SMTC, so this can be verified on the target OS right away. Fallback: play a silent `MediaPlayer` stream while a timer is focused (well-known workaround), or register `RegisterHotKey` for `VK_MEDIA_PLAY_PAUSE` only while a timer rings.
+
+### 3.4 Now-playing monitor (other apps' media)
+Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows Media Player, etc.): title, artist, current position and duration. It reads the same data Windows shows in its media flyout, and it ties that into timers.
+
+**Feasibility: yes.** It uses public WinRT APIs in `Windows.Media.Control`, and an unpackaged desktop app can call them with no special permission:
+- `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()` lists all sessions (`GetSessions()`) and the session Windows considers current (`GetCurrentSession()`). Events: `SessionsChanged`, `CurrentSessionChanged`.
+- Per session:
+  - `GetTimelineProperties()` returns `StartTime`, `EndTime`, `Position`, `LastUpdatedTime` and seek bounds.
+  - `GetPlaybackInfo()` returns status (playing/paused), `PlaybackRate` and the controls the app supports.
+  - `TryGetMediaPropertiesAsync()` returns title, artist, album and a thumbnail stream.
+  - `SourceAppUserModelId` identifies the source app (e.g. `Spotify.exe`, `chrome`).
+  - Change events: `TimelinePropertiesChanged`, `PlaybackInfoChanged`, `MediaPropertiesChanged`.
+- Sessions can also be controlled: `TrySeekAsync`, `TryTogglePlayPauseAsync`, `TrySkipNextAsync`.
+
+**Caveats the design has to absorb:**
+- **Position is a snapshot, not a live value.** Apps publish their position on play, pause, seek or track change, and some publish it every few seconds. Clepsy extrapolates the live value: `position + (now − LastUpdatedTime) × PlaybackRate` while playing, clamped to `EndTime`. It re-syncs on every `TimelinePropertiesChanged`.
+- **Not every app reports a timeline.** Spotify and most native players do. In browsers it depends on the site calling the Media Session API's `setPositionState()`: YouTube, YouTube Music and Spotify Web do; many sites don't, and send only title/artist. When `EndTime == 0`, show title/artist with a "no timeline" state instead of `00:00 / 00:00`.
+- **Browsers expose one session per tab that plays media**, all under the same browser AUMID. List them separately, using the media title to tell them apart.
+- **Clepsy's own SMTC session** shows up in the list too. Filter it out by matching its own AUMID (`Clepsy.Clepsy`).
+- **MSIX packaging (M6):** confirm a full-trust MSIX can still call these APIs without the restricted `globalMediaControl` capability. Unpackaged builds are unaffected.
+
+**Features:**
+1. **Now-playing strip.** A compact row at the top of the main window and in mini mode: thumbnail, `Title — Artist`, `2:41 / 4:05` and a thin progress bar. It follows the system's current session by default, and a chevron switches between sessions. Clicking the progress bar seeks; transport buttons call `TryTogglePlayPauseAsync` / skip.
+2. **Track-aware timers**, which make this more than a duplicate of the flyout:
+   - **"End of track" sleep timer:** pause all media when the current track ends (watch for a track change, or `position ≥ EndTime − 1 s`). Also "after N more tracks" and "at the next track boundary after 30 min", so music doesn't stop mid-song.
+   - **"Remaining in track" countdown:** a live countdown card bound to the media session instead of a fixed duration. It is paused while the media is paused.
+   - **Alarm hand-off:** if a session is playing when an alarm fires, the alarm waits for the end of the track (up to a configurable grace period) before applying the etiquette from 3.3.
+3. **Tray and tooltip:** the tray tooltip shows the next timer deadline *and* `♪ 1:24 left in "Song"`.
+
+**Implementation sketch:** a `NowPlayingMonitor` class in `src/app` owns the session manager. It subscribes to the change events (raised on worker threads, then posted to the UI thread like the SMTC buttons) and keeps a `NowPlayingSnapshot { aumid, title, artist, position, end, rate, lastUpdated, status, thumbnail }`. Extrapolating the position is pure logic, so `media_position(snapshot, now)` lives in `src/core` and is unit-tested. The strip repaints once per second only while a session is playing, using the same scheduler as timers (no extra polling).
+
+### 3.5 Notifications & sound
+- Desktop toasts through `ToastNotificationManager`. They need an AUMID: unpackaged builds create a Start-menu shortcut carrying `System.AppUserModel.ID = Clepsy.Clepsy` and a `ToastActivatorCLSID` (COM activator for button clicks). MSIX handles this automatically.
+- Toasts use `scenario="alarm"` with looping audio so they stay on screen until acted on. Actions: Dismiss, Snooze (with a minutes selection box), +1 min (for countdowns).
+- In-app: the ringing card pulses and the taskbar button flashes. The taskbar overlay icon and progress bar (`ITaskbarList3::SetProgressValue`) mirror the focused countdown.
+- Respect Focus Assist / Do Not Disturb (alarms use the `alarm` scenario, which breaks through by design; countdowns use `reminder`).
+
+### 3.6 UI
+- **Main window:** a card per timer (label, big digits, progress ring, quick actions), in three filterable tabs (All / Alarms / Timers) and a `+` button. Drag to reorder.
+- **Quick-add bar** with natural-language input: `25m`, `1h30 laundry`, `at 7:15 weekdays wake up`, `sw` (stopwatch). The parser lives in core and is unit-tested.
+- **Tray icon:** a tooltip with the next deadline, plus a context menu listing active timers with start/pause. Closing the window minimises to the tray if anything is active.
+- **Mini mode:** an always-on-top compact pill showing the focused timer (with `DWMWA_WINDOW_CORNER_PREFERENCE` rounded corners).
+- **Implemented (M2):** the WinUI 3 port of the design: navigation (Overview, Timers, Alarms, Stopwatch, Now playing, Settings), Mica, custom title bar with search, timer cards with progress rings, alarm rows with day chips, stopwatch laps, now-playing player and sessions list, sleep timer, compact-overlay windows, add/edit dialogs, theme setting. Pages live flat in `src/app` (`*.xaml` + code-behind, runtime classes in `Views.idl`); view models in `src/app/ViewModels`.
+- Accessibility: UI Automation provider for cards (name, value, toggle pattern), high-contrast theme, full keyboard navigation, screen-reader announcements on ring.
+
+### 3.7 Persistence
+Implemented in `src/app/Services/Storage.cpp` as `%LOCALAPPDATA%\Clepsy\state.json` (saved within 2 s of a change, and on exit). Example:
+```json
+{ "version": 1,
+  "timers": [ { "id": 3, "kind": "countdown", "label": "Tea", "durationMs": 180000,
+                "state": "running", "elapsedMs": 41250, "savedAt": "2026-12-17T08:00:00Z" } ],
+  "settings": { "mediaKeys": "whileRunning", "alarmEtiquette": "pause", "snoozeMin": 9 } }
+```
+A countdown that was running when the app closed resumes with `elapsed += now - savedAt`. If it would already have finished, it shows as *"finished at 08:03"* rather than ringing late.
+
+## 4. Repository layout
+
+```
+Clepsy/
+├─ Clepsy.sln       WinUI 3 app (MSBuild); packages/ is the NuGet restore folder
+├─ CMakeLists.txt, CMakePresets.json   engine + tests
+├─ src/core/        engine: Instant, Timer, TimerEngine, Format   (no Win32)
+├─ src/app/         WinUI 3 app: pages (*.xaml), Controls/, ViewModels/, Services/, Assets/, Styles/
+├─ tests/           core unit tests (CTest)
+├─ scripts/         dev-shell.ps1 (MSVC env), build.ps1
+└─ docs/PLAN.md     this file
+```
+
+## 5. Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | Skeleton *(done)* | CMake/Ninja/MSVC build. Core engine plus tests. D2D window lists demo timers. SMTC shows the selected timer, and media keys toggle and cycle it. |
+| M1 | Core complete | Catch2. Quick-add parser. Countdown +/- adjust. Repeating-alarm edge cases (DST, TZ change, PC asleep across the fire time). JSON store round-trip. |
+| **M2** | **Real UI** *(in progress)* | Done: WinUI 3 port of the design (all pages, dialogs, Mica, theming, compact overlay, JSON persistence, in-app alarm sound). Left: tray icon, taskbar progress. |
+| M3 | Scheduling & power | Waitable-timer scheduler, wake-from-sleep, `WM_TIMECHANGE`/resume handling, zero-wakeup idle verified with `powercfg /energy` / WPA. |
+| M4 | Notifications & sound | XAudio2 alarm playback with ramp. Toasts with actions (COM activator). Scheduled toasts when closed. Start-menu shortcut/AUMID. |
+| M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
+| M6 | Ship | MSIX packaging and signing, winget manifest, GitHub Actions CI (windows-latest: configure, build, test), crash reporting via minidumps, accessibility pass. |
+
+## 6. Open questions
+- License (MIT vs. Apache-2.0) and whether to publish to the Microsoft Store.
+- Minimum OS: Windows 11 only (simplifies Mica/rounded corners) or also Windows 10 22H2?
+- Bundled alarm sounds: commission or source CC0 sounds.

@@ -1,0 +1,462 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Clepsy.NowPlayingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Clepsy"
+    xmlns:local="using:Clepsy"
+    xmlns:vm="using:Clepsy">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Now playing" />
+                <TextBlock Style="{StaticResource PageSubtitleStyle}" Text="{x:Bind State.Media.SummaryText, Mode=OneWay}" />
+            </StackPanel>
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Click="Overlay_Click"
+                IsEnabled="{x:Bind State.Media.HasFocused, Mode=OneWay}"
+                Style="{StaticResource IconLabelButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Glyph Kind="CompactOverlay" />
+                    <TextBlock Text="Compact overlay" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="320" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Player and automations  -->
+            <Grid RowSpacing="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="324" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Padding="20" Style="{StaticResource CardBorderStyle}">
+                    <Grid>
+                        <Grid ColumnSpacing="24" Visibility="{x:Bind local:Ui.Show(State.Media.HasFocused), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Width="284"
+                                Height="284"
+                                Background="{StaticResource ArtPlaceholderBrush}"
+                                CornerRadius="8">
+                                <Image Source="{x:Bind State.Media.Focused.Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Border>
+                            <Grid Grid.Column="1" RowSpacing="4">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Style="{StaticResource TertiaryCaptionStyle}" Text="{x:Bind State.Media.Focused.StatusLine, Mode=OneWay}" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Margin="0,8,0,0"
+                                    Style="{StaticResource TitleTextBlockStyle}"
+                                    Text="{x:Bind State.Media.Focused.Title, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind State.Media.Focused.Artist, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                    Text="{x:Bind State.Media.Focused.AlbumLine, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <StackPanel
+                                    Grid.Row="4"
+                                    Margin="0,8,0,0"
+                                    Orientation="Horizontal"
+                                    Spacing="6">
+                                    <Border Style="{StaticResource TagBorderStyle}" Visibility="{x:Bind local:Ui.ShowIfText(State.Media.Focused.PlaybackType), Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="{x:Bind State.Media.Focused.PlaybackType, Mode=OneWay}" />
+                                    </Border>
+                                    <Border Style="{StaticResource TagBorderStyle}" Visibility="{x:Bind local:Ui.Show(State.Media.Focused.CanShuffle), Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="{x:Bind State.Media.Focused.ShuffleLabel, Mode=OneWay}" />
+                                    </Border>
+                                    <Border Style="{StaticResource TagBorderStyle}" Visibility="{x:Bind local:Ui.Show(State.Media.Focused.CanRepeat), Mode=OneWay}">
+                                        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="{x:Bind State.Media.Focused.RepeatLabel, Mode=OneWay}" />
+                                    </Border>
+                                    <Border Style="{StaticResource TagBorderStyle}">
+                                        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="{x:Bind State.Media.Focused.RateLabel, Mode=OneWay}" />
+                                    </Border>
+                                </StackPanel>
+                                <Grid
+                                    Grid.Row="6"
+                                    ColumnSpacing="12"
+                                    Visibility="{x:Bind local:Ui.Show(State.Media.Focused.HasTimeline), Mode=OneWay}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource SecondaryCaptionStyle}"
+                                        Text="{x:Bind State.Media.Focused.PositionText, Mode=OneWay}" />
+                                    <Slider
+                                        Grid.Column="1"
+                                        AutomationProperties.Name="Position"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanSeek, Mode=OneWay}"
+                                        IsThumbToolTipEnabled="False"
+                                        Maximum="{x:Bind State.Media.Focused.DurationSeconds, Mode=OneWay}"
+                                        Minimum="0"
+                                        ValueChanged="Position_ValueChanged"
+                                        Value="{x:Bind State.Media.Focused.PositionSeconds, Mode=OneWay}" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource SecondaryCaptionStyle}"
+                                        Text="{x:Bind State.Media.Focused.RemainingText, Mode=OneWay}" />
+                                </Grid>
+                                <StackPanel
+                                    Grid.Row="7"
+                                    HorizontalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="12">
+                                    <Button
+                                        AutomationProperties.Name="Shuffle"
+                                        Click="Shuffle_Click"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanShuffle, Mode=OneWay}"
+                                        Style="{x:Bind local:Ui.ToggleIconStyle(State.Media.Focused.IsShuffle), Mode=OneWay}">
+                                        <controls:Glyph Kind="Shuffle" />
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.Name="Previous"
+                                        Click="Previous_Click"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanPrevious, Mode=OneWay}"
+                                        Style="{StaticResource SubtleIconButtonStyle}">
+                                        <controls:Glyph Kind="Previous" />
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.Name="{x:Bind local:Ui.PlayLabel(State.Media.Focused.IsPlaying), Mode=OneWay}"
+                                        Click="PlayPause_Click"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanPlayPause, Mode=OneWay}"
+                                        Style="{StaticResource LargePlayButtonStyle}">
+                                        <controls:Glyph
+                                            Width="18"
+                                            Height="18"
+                                            Kind="{x:Bind local:Ui.PlayGlyph(State.Media.Focused.IsPlaying), Mode=OneWay}" />
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.Name="Next"
+                                        Click="Next_Click"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanNext, Mode=OneWay}"
+                                        Style="{StaticResource SubtleIconButtonStyle}">
+                                        <controls:Glyph Kind="Next" />
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.Name="Repeat"
+                                        Click="Repeat_Click"
+                                        IsEnabled="{x:Bind State.Media.Focused.CanRepeat, Mode=OneWay}"
+                                        Style="{x:Bind local:Ui.RepeatStyle(State.Media.Focused.RepeatMode), Mode=OneWay}">
+                                        <controls:Glyph Kind="Repeat" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="8"
+                            Visibility="{x:Bind local:Ui.Hide(State.Media.HasFocused), Mode=OneWay}">
+                            <controls:Glyph
+                                Width="40"
+                                Height="40"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Kind="Music" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="Nothing is playing" />
+                            <TextBlock
+                                MaxWidth="360"
+                                HorizontalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="Start music, a video or a podcast in any app that shows up in the Windows media flyout."
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border
+                    Grid.Row="1"
+                    Padding="20,16,20,8"
+                    Style="{StaticResource CardBorderStyle}">
+                    <ScrollViewer>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Media automations" />
+                            <TextBlock
+                                Margin="0,0,0,8"
+                                Style="{StaticResource SecondaryCaptionStyle}"
+                                Text="Works with any app that appears in the Windows media flyout" />
+
+                            <Grid
+                                Padding="0,12"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    Width="32"
+                                    Height="32"
+                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                    CornerRadius="6">
+                                    <controls:Glyph Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Kind="Timer" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="When a timer ends" />
+                                    <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Pause every playing session" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    Grid.Column="2"
+                                    MinWidth="0"
+                                    AutomationProperties.Name="Pause media when a timer ends"
+                                    IsOn="{x:Bind State.Settings.PauseMediaOnTimerEnd, Mode=TwoWay}"
+                                    OffContent=""
+                                    OnContent="" />
+                            </Grid>
+
+                            <Grid
+                                Padding="0,12"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    Width="32"
+                                    Height="32"
+                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                    CornerRadius="6">
+                                    <controls:Glyph Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Kind="Alarm" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="While an alarm rings" />
+                                    <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Pause, then resume when it is dismissed" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    Grid.Column="2"
+                                    MinWidth="0"
+                                    AutomationProperties.Name="Pause media while an alarm rings"
+                                    IsOn="{x:Bind State.Settings.PauseMediaDuringAlarm, Mode=TwoWay}"
+                                    OffContent=""
+                                    OnContent="" />
+                            </Grid>
+
+                            <Grid
+                                Padding="0,12"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,1,0,0"
+                                ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    Width="32"
+                                    Height="32"
+                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                    CornerRadius="6">
+                                    <controls:Glyph Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Kind="Stopwatch" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Stopwatch follows playback" />
+                                    <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Start and pause the selected stopwatch with the session above" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    Grid.Column="2"
+                                    MinWidth="0"
+                                    AutomationProperties.Name="Stopwatch follows playback"
+                                    IsOn="{x:Bind State.Settings.StopwatchFollowsPlayback, Mode=TwoWay}"
+                                    OffContent=""
+                                    OnContent="" />
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!--  Sessions and sleep timer  -->
+            <Grid Grid.Column="1" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel
+                    Margin="0,0,0,4"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Sessions" />
+                    <Border Style="{StaticResource BadgeBorderStyle}">
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind State.Media.SessionCount, Mode=OneWay}" />
+                    </Border>
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1">
+                    <StackPanel Spacing="8">
+                        <ItemsRepeater ItemsSource="{x:Bind State.Media.Sessions}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="8" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MediaSessionVm">
+                                    <Border
+                                        Padding="12"
+                                        Style="{x:Bind local:Ui.SelectableCardStyle(IsFocused), Mode=OneWay}"
+                                        Tag="{x:Bind}"
+                                        Tapped="Session_Tapped">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="48" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border
+                                                Width="48"
+                                                Height="48"
+                                                Background="{StaticResource ArtPlaceholderBrush}"
+                                                CornerRadius="4">
+                                                <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock
+                                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                                    Text="{x:Bind StatusLine, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                    Text="{x:Bind Title, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Style="{StaticResource SecondaryCaptionStyle}"
+                                                    Text="{x:Bind Artist, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="{x:Bind local:Ui.PlayLabel(IsPlaying), Mode=OneWay}"
+                                                Click="SessionPlay_Click"
+                                                Tag="{x:Bind}"
+                                                IsEnabled="{x:Bind CanPlayPause, Mode=OneWay}"
+                                                Style="{StaticResource SubtleIconButtonStyle}">
+                                                <controls:Glyph Kind="{x:Bind local:Ui.PlayGlyph(IsPlaying), Mode=OneWay}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <TextBlock
+                            Margin="4,4,4,0"
+                            Style="{StaticResource TertiaryCaptionStyle}"
+                            Text="Apps show up here when they publish to Windows media controls. Select a session to control it here."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!--  Sleep timer  -->
+                <Border
+                    Grid.Row="2"
+                    Padding="16"
+                    Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sleep timer" />
+                            <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Pause all media when the time is up" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Click="SleepPreset_Click"
+                                Content="15m"
+                                Style="{x:Bind local:Ui.PresetStyle(State.SleepTimer.SelectedMinutes, 15), Mode=OneWay}"
+                                Tag="15" />
+                            <Button
+                                Grid.Column="1"
+                                Click="SleepPreset_Click"
+                                Content="30m"
+                                Style="{x:Bind local:Ui.PresetStyle(State.SleepTimer.SelectedMinutes, 30), Mode=OneWay}"
+                                Tag="30" />
+                            <Button
+                                Grid.Column="2"
+                                Click="SleepPreset_Click"
+                                Content="1h"
+                                Style="{x:Bind local:Ui.PresetStyle(State.SleepTimer.SelectedMinutes, 60), Mode=OneWay}"
+                                Tag="60" />
+                            <Button
+                                Grid.Column="3"
+                                Click="SleepPreset_Click"
+                                Content="Track end"
+                                Style="{x:Bind local:Ui.PresetStyle(State.SleepTimer.SelectedMinutes, 0), Mode=OneWay}"
+                                Tag="0" />
+                        </Grid>
+                        <Grid>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource ReadoutFontFamily}"
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                Text="{x:Bind State.SleepTimer.DisplayText, Mode=OneWay}" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                Click="SleepStart_Click"
+                                Style="{StaticResource AccentIconLabelButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:Glyph Kind="{x:Bind State.SleepTimer.Glyph, Mode=OneWay}" />
+                                    <TextBlock Text="{x:Bind State.SleepTimer.ButtonText, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

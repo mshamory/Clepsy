@@ -1,0 +1,35 @@
+#include "pch.h"
+#include "App.xaml.h"
+
+#include <shobjidl_core.h>
+
+using namespace winrt;
+using namespace winrt::Microsoft::Windows::AppLifecycle;
+
+// Single instance: a second launch hands its activation to the running Clepsy
+// (which comes to the front) and exits.
+static bool RedirectToRunningInstance() {
+    auto main = AppInstance::FindOrRegisterForKey(L"Clepsy.Main");
+    if (main.IsCurrent()) return false;
+
+    auto args = AppInstance::GetCurrent().GetActivatedEventArgs();
+    // Don't block the STA thread on the async call: wait for it on a worker.
+    std::thread([&] {
+        try {
+            main.RedirectActivationToAsync(args).get();
+        } catch (...) {
+        }
+    }).join();
+    return true;
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    init_apartment(apartment_type::single_threaded);
+    // Groups Clepsy's windows and its media-flyout session under one identity.
+    SetCurrentProcessExplicitAppUserModelID(L"Clepsy.Clepsy");
+
+    if (RedirectToRunningInstance()) return 0;
+
+    Microsoft::UI::Xaml::Application::Start([](auto&&) { make<Clepsy::implementation::App>(); });
+    return 0;
+}

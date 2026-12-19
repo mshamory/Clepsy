@@ -1,0 +1,73 @@
+import "ViewModels\ViewModels.idl";
+import "Controls\Controls.idl";
+
+namespace Clepsy
+{
+    runtimeclass TimerCard : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        TimerCard();
+        TimerVm Timer;
+        static Microsoft.UI.Xaml.DependencyProperty TimerProperty{ get; };
+    }
+
+    runtimeclass AlarmRow : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        AlarmRow();
+        AlarmVm Alarm;
+        static Microsoft.UI.Xaml.DependencyProperty AlarmProperty{ get; };
+    }
+
+    runtimeclass OverviewPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        OverviewPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass TimersPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        TimersPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass AlarmsPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        AlarmsPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass StopwatchPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        StopwatchPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass NowPlayingPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        NowPlayingPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass SettingsPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        SettingsPage();
+        AppState State{ get; };
+    }
+
+    runtimeclass MainWindow : Microsoft.UI.Xaml.Window
+    {
+        MainWindow();
+        AppState State{ get; };
+        void Navigate(String page);
+        void BringToFront();
+    }
+
+    // A small always-on-top window (Windows' compact overlay) for one timer or one media session.
+    runtimeclass OverlayWindow : Microsoft.UI.Xaml.Window
+    {
+        OverlayWindow();
+        OverlayWindow(TimerVm timer, MediaSessionVm session);
+        TimerVm Timer{ get; };
+        MediaSessionVm Session{ get; };
+        String Caption{ get; };
+    }
+}

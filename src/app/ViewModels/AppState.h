@@ -1,0 +1,136 @@
+#pragma once
+
+#include "AppState.g.h"
+#include "Observable.h"
+#include "core/TimerEngine.h"
+
+#include "AlarmVm.h"
+#include "MediaService.h"
+#include "SettingsVm.h"
+#include "SleepTimerVm.h"
+#include "StopwatchVm.h"
+#include "TimerVm.h"
+
+#include <memory>
+#include <set>
+
+namespace clepsy {
+class MediaSession;
+}
+
+namespace winrt::Clepsy::implementation {
+
+// All of Clepsy's state: the timer engine and the view models over it, media
+// sessions and settings, plus the clock that drives them.
+struct AppState : AppStateT<AppState>, clepsy::ui::Observable<AppState> {
+    AppState();
+    ~AppState();
+
+    static Clepsy::AppState Current();
+
+    Windows::Foundation::Collections::IObservableVector<Clepsy::TimerVm> Timers() const { return timers_; }
+    Windows::Foundation::Collections::IObservableVector<Clepsy::AlarmVm> Alarms() const { return alarms_; }
+    Windows::Foundation::Collections::IObservableVector<Clepsy::StopwatchVm> Stopwatches() const { return stopwatches_; }
+    Windows::Foundation::Collections::IObservableVector<Windows::Foundation::IInspectable> Running() const { return running_; }
+    Clepsy::MediaService Media() const { return *media_; }
+    Clepsy::SleepTimerVm SleepTimer() const { return *sleep_; }
+    Clepsy::SettingsVm Settings() const { return *settings_; }
+
+    Clepsy::AlarmVm NextAlarm() const { return nextAlarm_; }
+    Clepsy::StopwatchVm SelectedStopwatch() const { return selectedStopwatch_; }
+    void SelectedStopwatch(Clepsy::StopwatchVm const& value);
+    hstring Greeting() const { return greeting_; }
+    hstring Summary() const { return summary_; }
+    hstring TimersSummary() const { return timersSummary_; }
+    hstring AlarmsSummary() const { return alarmsSummary_; }
+    hstring StopwatchesSummary() const { return stopwatchesSummary_; }
+    int32_t RunningCount() const { return static_cast<int32_t>(running_.Size()); }
+    int32_t TimerCount() const { return static_cast<int32_t>(timers_.Size()); }
+    int32_t AlarmCount() const { return static_cast<int32_t>(alarms_.Size()); }
+    bool HasAlert() const { return alert_.has_value(); }
+    hstring AlertTitle() const { return alert_ ? alert_->title : hstring{}; }
+    hstring AlertMessage() const { return alert_ ? alert_->message : hstring{}; }
+
+    // ── App-side API ───────────────────────────────────────────────────
+    void Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui);
+    void AttachWindow(HWND hwnd);
+    clepsy::TimerEngine& Engine() { return engine_; }
+    MediaService& MediaImpl() { return *media_; }
+    SleepTimerVm& SleepImpl() { return *sleep_; }
+    SettingsVm& SettingsImpl() { return *settings_; }
+
+    Clepsy::TimerVm CreateTimer(std::wstring const& name, clepsy::Duration duration, bool start);
+    void DeleteTimer(Clepsy::TimerVm const& timer);
+    Clepsy::AlarmVm CreateAlarm(std::wstring const& label, int hour, int minute, int days, std::wstring const& sound,
+                                int snooze);
+    void DeleteAlarm(Clepsy::AlarmVm const& alarm);
+    Clepsy::StopwatchVm CreateStopwatch(std::wstring const& name);
+    void DeleteStopwatch(Clepsy::StopwatchVm const& stopwatch);
+
+    void DismissAlert();
+    void DismissAlarm(clepsy::TimerId id);
+    void ClearAlertFor(clepsy::TimerId id);
+    void PauseAllMedia();
+
+    // Called by the view models whenever something worth saving or summarizing changes.
+    void OnItemChanged();
+    void SaveNow();
+
+    std::function<void()> ThemeChanged;
+
+private:
+    struct Alert {
+        hstring title;
+        hstring message;
+        clepsy::TimerId source;
+    };
+
+    void Load();
+    void Tick();
+    void OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clepsy::Instant now);
+    void RefreshAlert();
+    void RefreshRunning();
+    void UpdateSummaries(clepsy::Instant now);
+    void UpdateMediaSession(clepsy::Instant now, bool force);
+    void OnMediaButton(int button);
+    fire_and_forget PauseForAlarmAsync();
+    fire_and_forget ResumeAfterAlarmAsync();
+    TimerVm* FindTimer(clepsy::TimerId id) const;
+    AlarmVm* FindAlarm(clepsy::TimerId id) const;
+
+    clepsy::TimerEngine engine_;
+    Windows::Foundation::Collections::IObservableVector<Clepsy::TimerVm> timers_;
+    Windows::Foundation::Collections::IObservableVector<Clepsy::AlarmVm> alarms_;
+    Windows::Foundation::Collections::IObservableVector<Clepsy::StopwatchVm> stopwatches_;
+    Windows::Foundation::Collections::IObservableVector<Windows::Foundation::IInspectable> running_;
+    com_ptr<MediaService> media_;
+    com_ptr<SleepTimerVm> sleep_;
+    com_ptr<SettingsVm> settings_;
+
+    Clepsy::AlarmVm nextAlarm_{nullptr};
+    Clepsy::StopwatchVm selectedStopwatch_{nullptr};
+    hstring greeting_, summary_, timersSummary_, alarmsSummary_, stopwatchesSummary_;
+    std::optional<Alert> alert_;
+
+    Microsoft::UI::Dispatching::DispatcherQueueTimer clock_{nullptr};
+    HWND hwnd_ = nullptr;
+    std::unique_ptr<clepsy::MediaSession> smtc_;
+    clepsy::TimerId smtcTarget_ = 0;
+    long long lastSecond_ = -1;
+    std::vector<Clepsy::MediaSessionVm> pausedForAlarm_;
+    std::set<clepsy::TimerId> quiet_; // finished while Clepsy was closed: shown as done, never rung
+    bool initialized_ = false;
+    bool dirty_ = false;
+    clepsy::SteadyClock::time_point lastSave_{};
+};
+
+} // namespace winrt::Clepsy::implementation
+
+namespace winrt::Clepsy::factory_implementation {
+struct AppState : AppStateT<AppState, implementation::AppState> {};
+} // namespace winrt::Clepsy::factory_implementation
+
+namespace clepsy::ui {
+// The single AppState, as its implementation type.
+winrt::Clepsy::implementation::AppState& State();
+} // namespace clepsy::ui

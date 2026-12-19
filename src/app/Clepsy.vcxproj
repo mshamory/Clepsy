@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Clepsy WinUI 3 app (C++/WinRT, unpackaged, Windows App SDK self-contained).
+    The timer engine in src/core is compiled straight into the app; CMake builds it
+    separately for the unit tests. Build with scripts/build.ps1 or open Clepsy.sln.
+  -->
+  <PropertyGroup>
+    <SolutionDir Condition="'$(SolutionDir)'=='' or '$(SolutionDir)'=='*Undefined*'">$(MSBuildThisFileDirectory)..\..\</SolutionDir>
+    <PackagesDir>$(SolutionDir)packages\</PackagesDir>
+    <CppWinRTVersion>2.0.250303.1</CppWinRTVersion>
+    <WinAppSdkVersion>1.7.260224002</WinAppSdkVersion>
+    <SdkBuildToolsVersion>10.0.26100.9457</SdkBuildToolsVersion>
+    <WebView2Version>1.0.2903.40</WebView2Version>
+  </PropertyGroup>
+  <Import Project="$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.props')" />
+  <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.props" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.props')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props')" />
+
+  <PropertyGroup Label="Globals">
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <MinimalCoreWin>true</MinimalCoreWin>
+    <ProjectGuid>{7B1E3F2A-5C4D-4E8F-9A6B-2D3C4E5F6A7B}</ProjectGuid>
+    <ProjectName>Clepsy</ProjectName>
+    <RootNamespace>Clepsy</RootNamespace>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
+    <AppContainerApplication>false</AppContainerApplication>
+    <AppxPackage>false</AppxPackage>
+    <WindowsTargetPlatformVersion Condition=" '$(WindowsTargetPlatformVersion)' == '' ">10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <ManagedAssembly>false</ManagedAssembly>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <DesktopCompatible>true</DesktopCompatible>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <LinkIncremental>true</LinkIncremental>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)build\app\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)build\app\obj\$(Platform)\$(Configuration)\</IntDir>
+    <GeneratedFilesDir>$(IntDir)Generated Files\</GeneratedFilesDir>
+    <!-- C++/WinRT computes these before IntDir exists (landing in the project folder); pin them. -->
+    <XamlMetaDataProviderIdl>$(GeneratedFilesDir)XamlMetaDataProvider.idl</XamlMetaDataProviderIdl>
+    <XamlMetaDataProviderCpp>$(GeneratedFilesDir)XamlMetaDataProvider.cpp</XamlMetaDataProviderCpp>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)pch.pch</PrecompiledHeaderOutputFile>
+      <WarningLevel>Level4</WarningLevel>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj /utf-8</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);$(MSBuildThisFileDirectory)..;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>DISABLE_XAML_GENERATED_MAIN;NOMINMAX;WIN32_LEAN_AND_MEAN;WINRT_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>winmm.lib;shell32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <Manifest Include="app.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Clepsy.rc" />
+  </ItemGroup>
+
+  <!-- XAML: every x:Class lives flat in this folder, in namespace Clepsy (declared in Views.idl). -->
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="MainWindow.xaml" />
+    <Page Include="OverlayWindow.xaml" />
+    <Page Include="TimerCard.xaml" />
+    <Page Include="AlarmRow.xaml" />
+    <Page Include="OverviewPage.xaml" />
+    <Page Include="TimersPage.xaml" />
+    <Page Include="AlarmsPage.xaml" />
+    <Page Include="StopwatchPage.xaml" />
+    <Page Include="NowPlayingPage.xaml" />
+    <Page Include="SettingsPage.xaml" />
+    <Page Include="Styles\Styles.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Midl Include="ViewModels\ViewModels.idl" />
+    <Midl Include="Controls\Controls.idl" />
+    <Midl Include="Views.idl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="pch.h" />
+    <ClInclude Include="App.xaml.h"><DependentUpon>App.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="MainWindow.xaml.h"><DependentUpon>MainWindow.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="OverlayWindow.xaml.h"><DependentUpon>OverlayWindow.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="TimerCard.xaml.h"><DependentUpon>TimerCard.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="AlarmRow.xaml.h"><DependentUpon>AlarmRow.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="OverviewPage.xaml.h"><DependentUpon>OverviewPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="TimersPage.xaml.h"><DependentUpon>TimersPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="AlarmsPage.xaml.h"><DependentUpon>AlarmsPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="StopwatchPage.xaml.h"><DependentUpon>StopwatchPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="NowPlayingPage.xaml.h"><DependentUpon>NowPlayingPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="SettingsPage.xaml.h"><DependentUpon>SettingsPage.xaml</DependentUpon></ClInclude>
+    <ClInclude Include="Shell.h" />
+    <ClInclude Include="Controls\ArcRing.h" />
+    <ClInclude Include="Controls\Glyph.h" />
+    <ClInclude Include="Controls\Icons.h" />
+    <ClInclude Include="Controls\RunningTemplateSelector.h" />
+    <ClInclude Include="Controls\Ui.h" />
+    <ClInclude Include="ViewModels\AlarmVm.h" />
+    <ClInclude Include="ViewModels\AppState.h" />
+    <ClInclude Include="ViewModels\MediaService.h" />
+    <ClInclude Include="ViewModels\MediaSessionVm.h" />
+    <ClInclude Include="ViewModels\Observable.h" />
+    <ClInclude Include="ViewModels\SettingsVm.h" />
+    <ClInclude Include="ViewModels\SleepTimerVm.h" />
+    <ClInclude Include="ViewModels\StopwatchVm.h" />
+    <ClInclude Include="ViewModels\TimerVm.h" />
+    <ClInclude Include="Services\Dialogs.h" />
+    <ClInclude Include="Services\Fmt.h" />
+    <ClInclude Include="Services\MediaSession.h" />
+    <ClInclude Include="Services\Sounds.h" />
+    <ClInclude Include="Services\Storage.h" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="App.xaml.cpp"><DependentUpon>App.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="MainWindow.xaml.cpp"><DependentUpon>MainWindow.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="OverlayWindow.xaml.cpp"><DependentUpon>OverlayWindow.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="TimerCard.xaml.cpp"><DependentUpon>TimerCard.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="AlarmRow.xaml.cpp"><DependentUpon>AlarmRow.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="OverviewPage.xaml.cpp"><DependentUpon>OverviewPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="TimersPage.xaml.cpp"><DependentUpon>TimersPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="AlarmsPage.xaml.cpp"><DependentUpon>AlarmsPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="StopwatchPage.xaml.cpp"><DependentUpon>StopwatchPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="NowPlayingPage.xaml.cpp"><DependentUpon>NowPlayingPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="SettingsPage.xaml.cpp"><DependentUpon>SettingsPage.xaml</DependentUpon></ClCompile>
+    <ClCompile Include="Shell.cpp" />
+    <ClCompile Include="Controls\ArcRing.cpp" />
+    <ClCompile Include="Controls\Glyph.cpp" />
+    <ClCompile Include="Controls\Icons.cpp" />
+    <ClCompile Include="Controls\RunningTemplateSelector.cpp" />
+    <ClCompile Include="Controls\Ui.cpp" />
+    <ClCompile Include="ViewModels\AlarmVm.cpp" />
+    <ClCompile Include="ViewModels\AppState.cpp" />
+    <ClCompile Include="ViewModels\MediaService.cpp" />
+    <ClCompile Include="ViewModels\MediaSessionVm.cpp" />
+    <ClCompile Include="ViewModels\SettingsVm.cpp" />
+    <ClCompile Include="ViewModels\SleepTimerVm.cpp" />
+    <ClCompile Include="ViewModels\StopwatchVm.cpp" />
+    <ClCompile Include="ViewModels\TimerVm.cpp" />
+    <ClCompile Include="Services\Dialogs.cpp" />
+    <ClCompile Include="Services\Fmt.cpp" />
+    <ClCompile Include="Services\MediaSession.cpp" />
+    <ClCompile Include="Services\Sounds.cpp" />
+    <ClCompile Include="Services\Storage.cpp" />
+    <!-- Shared timer engine (also built by CMake for the tests); no precompiled header. -->
+    <ClCompile Include="..\core\Format.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="..\core\Timer.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="..\core\TimerEngine.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
+    <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Unpackaged: copy the window icon next to Clepsy.exe (AppWindow.SetIcon takes a file path). -->
+    <CopyFileToFolders Include="Assets\AppIcon.ico"><DestinationFolders>$(OutDir)Assets</DestinationFolders></CopyFileToFolders>
+    <CopyFileToFolders Include="Assets\AppIcon.png"><DestinationFolders>$(OutDir)Assets</DestinationFolders></CopyFileToFolders>
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+    <Import Project="$(PackagesDir)Microsoft.Web.WebView2.$(WebView2Version)\build\native\Microsoft.Web.WebView2.targets" Condition="Exists('$(PackagesDir)Microsoft.Web.WebView2.$(WebView2Version)\build\native\Microsoft.Web.WebView2.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.targets" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.targets')" />
+  </ImportGroup>
+  <!--
+    The XAML markup compiler ships in the Windows App SDK package, but only Visual Studio's UWP
+    C++ tooling (absent from Build Tools installs) hooks it into a C++ build. Hook it here:
+    pass 1 before MIDL, pass 2 once the C++/WinRT projection exists, then compile its output.
+  -->
+  <!-- The XAML compiler reads WinMD references from WinMDReferenceToCompile, which only VS's UWP tooling fills in. -->
+  <!-- VS ships the C++ copy of AddProcessedXamlFilesToCopyLocal (feeds .xbf files to PRI generation); Build Tools does not, so use the package's copy. -->
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets')" />
+  <Target Name="ClepsyXamlReferences" BeforeTargets="MarkupCompilePass1;MarkupCompilePass2" DependsOnTargets="CppWinRTResolveReferences">
+    <ItemGroup>
+      <WinMDReferenceToCompile Include="@(CppWinRTPlatformWinMDReferences);@(CppWinRTDirectWinMDReferences)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="ClepsyXamlPass1" BeforeTargets="Midl" DependsOnTargets="MarkupCompilePass1" Condition="'@(Page)@(ApplicationDefinition)' != ''" />
+  <Target Name="ClepsyXamlPass2" AfterTargets="CppWinRTMakeProjections" BeforeTargets="ClCompile" DependsOnTargets="MarkupCompilePass2;CppWinRTAddXamlMetaDataProviderCpp" Condition="'@(Page)@(ApplicationDefinition)' != ''">
+    <ItemGroup>
+      <_ClepsyXamlCpp Include="@(XamlGFiles)" Condition="'%(Extension)' == '.cpp'" />
+      <_ClepsyXamlCpp Include="$(IntDir)XamlTypeInfo.Impl.g.cpp" Condition="Exists('$(IntDir)XamlTypeInfo.Impl.g.cpp')" />
+      <_ClepsyXamlCpp Remove="$(IntDir)XamlLibMetadataProvider.g.cpp" />
+      <ClCompile Remove="@(_ClepsyXamlCpp)" />
+      <ClCompile Include="@(_ClepsyXamlCpp->Distinct())" />
+    </ItemGroup>
+  </Target>
+  <!-- C++/WinRT tags its XAML provider for a second "XamlGenerated" compile pass that only VS's UWP tooling runs; compile it in the normal pass. -->
+  <Target Name="ClepsyXamlCompileIteration" AfterTargets="CppWinRTComputeXamlGeneratedCompileInputs">
+    <ItemGroup>
+      <ClCompile Condition="'%(ClCompile.CompilerIteration)' == 'XamlGenerated'">
+        <CompilerIteration></CompilerIteration>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props')" Text="NuGet packages are missing. Run: msbuild Clepsy.sln -t:restore -p:RestorePackagesConfig=true (scripts/build.ps1 does this)." />
+  </Target>
+</Project>

@@ -1,0 +1,622 @@
+#include "pch.h"
+#include "AppState.h"
+#if __has_include("AppState.g.cpp")
+#include "AppState.g.cpp"
+#endif
+
+#include "MediaSessionVm.h"
+#include "Services/Fmt.h"
+#include "Services/MediaSession.h"
+#include "Services/Sounds.h"
+#include "Services/Storage.h"
+
+using namespace std::chrono;
+using namespace std::chrono_literals;
+using namespace winrt::Windows::Foundation;
+
+namespace clepsy::ui {
+winrt::Clepsy::implementation::AppState& State() {
+    return *winrt::get_self<winrt::Clepsy::implementation::AppState>(winrt::Clepsy::AppState::Current());
+}
+} // namespace clepsy::ui
+
+namespace winrt::Clepsy::implementation {
+
+namespace {
+
+std::wstring Count(size_t n, std::wstring_view one, std::wstring_view many = {}) {
+    if (n == 1) return std::format(L"1 {}", one);
+    return many.empty() ? std::format(L"{} {}s", n, one) : std::format(L"{} {}", n, many);
+}
+
+std::wstring Join(std::initializer_list<std::wstring> parts) {
+    std::wstring out;
+    for (auto const& p : parts) {
+        if (p.empty()) continue;
+        if (!out.empty()) out += L"  \u00b7  ";
+        out += p;
+    }
+    return out;
+}
+
+std::int64_t ToUnix(clepsy::WallTime t) { return t.time_since_epoch().count(); }
+clepsy::WallTime FromUnix(std::int64_t s) { return clepsy::WallTime{seconds{s}}; }
+
+} // namespace
+
+AppState::AppState()
+    : timers_(single_threaded_observable_vector<Clepsy::TimerVm>()),
+      alarms_(single_threaded_observable_vector<Clepsy::AlarmVm>()),
+      stopwatches_(single_threaded_observable_vector<Clepsy::StopwatchVm>()),
+      running_(single_threaded_observable_vector<IInspectable>()), media_(make_self<MediaService>()),
+      sleep_(make_self<SleepTimerVm>()), settings_(make_self<SettingsVm>()) {}
+
+AppState::~AppState() = default;
+
+Clepsy::AppState AppState::Current() {
+    static Clepsy::AppState instance = make<AppState>();
+    return instance;
+}
+
+// ── Startup ────────────────────────────────────────────────────────────────
+
+void AppState::Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui) {
+    if (initialized_) return;
+    Load();
+    initialized_ = true;
+
+    settings_->Changed = [this](std::wstring_view name) {
+        dirty_ = true;
+        if (name == L"Theme" && ThemeChanged) ThemeChanged();
+    };
+    media_->PlayingChanged = [this](Clepsy::MediaSessionVm const& session) {
+        if (!settings_->StopwatchFollowsPlayback() || session != media_->Focused() || !selectedStopwatch_) return;
+        auto* sw = get_self<StopwatchVm>(selectedStopwatch_);
+        if (session.IsPlaying()) sw->Start();
+        else sw->Pause();
+    };
+    media_->InitializeAsync(ui);
+
+    const auto now = clepsy::Instant::now();
+    RefreshRunning();
+    UpdateSummaries(now);
+    RefreshAlert();
+
+    clock_ = ui.CreateTimer();
+    clock_.Interval(40ms);
+    clock_.Tick([this](auto&&, auto&&) { Tick(); });
+    clock_.Start();
+}
+
+void AppState::AttachWindow(HWND hwnd) {
+    hwnd_ = hwnd;
+    auto ui = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+    smtc_ = std::make_unique<clepsy::MediaSession>(hwnd, ui, [this](clepsy::MediaButton b) {
+        OnMediaButton(static_cast<int>(b));
+    });
+}
+
+void AppState::Load() {
+    auto saved = clepsy::storage::Load();
+    const auto now = clepsy::Instant::now();
+
+    if (!saved) {
+        // First run: a couple of examples so the design has something to show.
+        CreateTimer(L"Tea", 4min, false);
+        CreateTimer(L"Focus \u00b7 Pomodoro", 25min, false);
+        auto alarm = CreateAlarm(L"Wake up", 7, 0, 0b0011111, std::wstring{clepsy::sounds::Default}, 10);
+        alarm.Enabled(false);
+        CreateStopwatch(L"Stopwatch 1");
+        dirty_ = true;
+        return;
+    }
+
+    auto& s = *saved;
+    // How long Clepsy was closed; running countdowns and stopwatches kept going.
+    const clepsy::Duration away = s.savedAt > 0 && ToUnix(now.wall) > s.savedAt
+                                      ? duration_cast<clepsy::Duration>(seconds{ToUnix(now.wall) - s.savedAt})
+                                      : clepsy::Duration{0};
+
+    auto& st = s.settings;
+    settings_->Theme(hstring{st.theme});
+    settings_->PauseMediaOnTimerEnd(st.pauseMediaOnTimerEnd);
+    settings_->PauseMediaDuringAlarm(st.pauseMediaDuringAlarm);
+    settings_->StopwatchFollowsPlayback(st.stopwatchFollowsPlayback);
+    settings_->DefaultSound(hstring{st.defaultSound});
+    settings_->DefaultSnoozeMinutes(st.defaultSnoozeMinutes);
+
+    for (auto const& t : s.timers) {
+        const auto id = engine_.addCountdown(t.name, clepsy::Duration{t.durationMs});
+        clepsy::Timer* timer = engine_.find(id);
+        auto vm = make_self<TimerVm>(id);
+        if (t.state == L"running" || t.state == L"paused") {
+            const bool running = t.state == L"running";
+            timer->clock.restore(clepsy::Duration{t.elapsedMs} + (running ? away : clepsy::Duration{0}), running,
+                                 now.steady);
+            timer->state = running ? clepsy::TimerState::Running : clepsy::TimerState::Paused;
+            const clepsy::Duration over = timer->clock.elapsed(now.steady) - timer->duration;
+            if (running && over >= clepsy::Duration{0}) {
+                // Finished while Clepsy was closed: show it as done, but don't ring late.
+                timer->clock.restore(timer->duration, false, now.steady);
+                timer->state = clepsy::TimerState::Ringing;
+                quiet_.insert(id);
+                vm->SetDoneAt(now.wall - duration_cast<seconds>(over));
+            }
+        } else if (t.state == L"done") {
+            timer->clock.restore(timer->duration, false, now.steady);
+            timer->state = clepsy::TimerState::Ringing;
+            quiet_.insert(id);
+            if (t.doneAt) vm->SetDoneAt(FromUnix(*t.doneAt));
+        }
+        vm->Refresh(now);
+        timers_.Append(*vm);
+    }
+
+    for (auto const& a : s.alarms) {
+        const auto id = engine_.addAlarm(a.label, {.hour = a.hour, .minute = a.minute,
+                                                   .weekdays = AlarmVm::ToEngineDays(a.days),
+                                                   .snooze = minutes{a.snoozeMinutes}});
+        bool enabled = a.enabled;
+        // A one-time alarm that came due while Clepsy was closed has passed.
+        if (enabled && a.days == 0 && a.nextFire && *a.nextFire <= ToUnix(now.wall)) enabled = false;
+        if (enabled) engine_.start(id, now);
+        alarms_.Append(make<AlarmVm>(id, a.sound));
+    }
+
+    for (auto const& w : s.stopwatches) {
+        const auto id = engine_.addStopwatch(w.name);
+        clepsy::Timer* sw = engine_.find(id);
+        sw->clock.restore(clepsy::Duration{w.elapsedMs} + (w.running ? away : clepsy::Duration{0}), w.running,
+                          now.steady);
+        if (w.running) sw->state = clepsy::TimerState::Running;
+        else if (w.elapsedMs > 0) sw->state = clepsy::TimerState::Paused;
+        for (auto lap : w.lapsMs) sw->laps.push_back(clepsy::Duration{lap});
+        auto vm = make_self<StopwatchVm>(id);
+        if (w.firstStartedAt) vm->SetFirstStartedAt(FromUnix(*w.firstStartedAt));
+        vm->RebuildLaps();
+        vm->Refresh(now);
+        stopwatches_.Append(*vm);
+    }
+    if (stopwatches_.Size() > 0) SelectedStopwatch(stopwatches_.GetAt(0));
+}
+
+void AppState::SaveNow() {
+    clepsy::storage::StateDto s;
+    const auto now = clepsy::Instant::now();
+    s.savedAt = ToUnix(now.wall);
+    for (auto const& vm : timers_) {
+        auto* t = get_self<TimerVm>(vm);
+        const clepsy::Timer* timer = engine_.find(t->Id());
+        if (!timer) continue;
+        clepsy::storage::TimerDto d;
+        d.name = timer->label;
+        d.durationMs = timer->duration.count();
+        d.elapsedMs = timer->clock.elapsed(now.steady).count();
+        switch (timer->state) {
+        case clepsy::TimerState::Running: d.state = L"running"; break;
+        case clepsy::TimerState::Paused: d.state = L"paused"; break;
+        case clepsy::TimerState::Ringing: d.state = L"done"; break;
+        default: d.state = L"ready"; break;
+        }
+        if (t->DoneAt()) d.doneAt = ToUnix(*t->DoneAt());
+        s.timers.push_back(std::move(d));
+    }
+    for (auto const& vm : alarms_) {
+        auto* a = get_self<AlarmVm>(vm);
+        const clepsy::Timer* timer = engine_.find(a->Id());
+        if (!timer) continue;
+        clepsy::storage::AlarmDto d;
+        d.label = timer->label;
+        d.hour = timer->alarm.hour;
+        d.minute = timer->alarm.minute;
+        d.days = a->Days();
+        d.enabled = timer->state != clepsy::TimerState::Idle;
+        d.sound = a->Sound();
+        d.snoozeMinutes = static_cast<int>(timer->alarm.snooze.count());
+        if (timer->nextFire) d.nextFire = ToUnix(*timer->nextFire);
+        s.alarms.push_back(std::move(d));
+    }
+    for (auto const& vm : stopwatches_) {
+        auto* w = get_self<StopwatchVm>(vm);
+        const clepsy::Timer* timer = engine_.find(w->Id());
+        if (!timer) continue;
+        clepsy::storage::StopwatchDto d;
+        d.name = timer->label;
+        d.elapsedMs = timer->clock.elapsed(now.steady).count();
+        d.running = timer->state == clepsy::TimerState::Running;
+        for (auto lap : timer->laps) d.lapsMs.push_back(lap.count());
+        if (w->FirstStartedAt()) d.firstStartedAt = ToUnix(*w->FirstStartedAt());
+        s.stopwatches.push_back(std::move(d));
+    }
+    s.settings = {std::wstring{settings_->Theme()},        settings_->PauseMediaOnTimerEnd(),
+                  settings_->PauseMediaDuringAlarm(),     settings_->StopwatchFollowsPlayback(),
+                  std::wstring{settings_->DefaultSound()}, settings_->DefaultSnoozeMinutes()};
+    clepsy::storage::Save(s);
+    dirty_ = false;
+    lastSave_ = now.steady;
+}
+
+// ── Items ──────────────────────────────────────────────────────────────────
+
+Clepsy::TimerVm AppState::CreateTimer(std::wstring const& name, clepsy::Duration duration, bool start) {
+    const auto id = engine_.addCountdown(name, duration);
+    auto vm = make_self<TimerVm>(id);
+    timers_.Append(*vm);
+    if (start) vm->Start();
+    Raise(L"TimerCount");
+    OnItemChanged();
+    return *vm;
+}
+
+void AppState::DeleteTimer(Clepsy::TimerVm const& timer) {
+    const auto id = get_self<TimerVm>(timer)->Id();
+    uint32_t index;
+    if (timers_.IndexOf(timer, index)) timers_.RemoveAt(index);
+    engine_.remove(id);
+    ClearAlertFor(id);
+    Raise(L"TimerCount");
+    OnItemChanged();
+}
+
+Clepsy::AlarmVm AppState::CreateAlarm(std::wstring const& label, int hour, int minute, int days,
+                                      std::wstring const& sound, int snooze) {
+    const auto id = engine_.addAlarm(label, {.hour = hour, .minute = minute,
+                                             .weekdays = AlarmVm::ToEngineDays(days), .snooze = minutes{snooze}});
+    engine_.start(id, clepsy::Instant::now());
+    auto vm = make<AlarmVm>(id, sound);
+    alarms_.Append(vm);
+    Raise(L"AlarmCount");
+    OnItemChanged();
+    return vm;
+}
+
+void AppState::DeleteAlarm(Clepsy::AlarmVm const& alarm) {
+    const auto id = get_self<AlarmVm>(alarm)->Id();
+    if (get_self<AlarmVm>(alarm)->IsRinging()) DismissAlarm(id);
+    uint32_t index;
+    if (alarms_.IndexOf(alarm, index)) alarms_.RemoveAt(index);
+    engine_.remove(id);
+    ClearAlertFor(id);
+    Raise(L"AlarmCount");
+    OnItemChanged();
+}
+
+Clepsy::StopwatchVm AppState::CreateStopwatch(std::wstring const& name) {
+    const auto id = engine_.addStopwatch(name);
+    auto vm = make<StopwatchVm>(id);
+    stopwatches_.Append(vm);
+    SelectedStopwatch(vm);
+    OnItemChanged();
+    return vm;
+}
+
+void AppState::DeleteStopwatch(Clepsy::StopwatchVm const& stopwatch) {
+    uint32_t index = 0;
+    if (!stopwatches_.IndexOf(stopwatch, index)) return;
+    stopwatches_.RemoveAt(index);
+    engine_.remove(get_self<StopwatchVm>(stopwatch)->Id());
+    if (selectedStopwatch_ == stopwatch) {
+        const uint32_t n = stopwatches_.Size();
+        SelectedStopwatch(n == 0 ? nullptr : stopwatches_.GetAt(std::min(index, n - 1)));
+    }
+    OnItemChanged();
+}
+
+void AppState::SelectedStopwatch(Clepsy::StopwatchVm const& value) {
+    if (selectedStopwatch_ == value) return;
+    selectedStopwatch_ = value;
+    for (auto const& s : stopwatches_) get_self<StopwatchVm>(s)->SetSelected(s == value);
+    Raise(L"SelectedStopwatch");
+}
+
+TimerVm* AppState::FindTimer(clepsy::TimerId id) const {
+    for (auto const& t : timers_)
+        if (get_self<TimerVm>(t)->Id() == id) return get_self<TimerVm>(t);
+    return nullptr;
+}
+
+AlarmVm* AppState::FindAlarm(clepsy::TimerId id) const {
+    for (auto const& a : alarms_)
+        if (get_self<AlarmVm>(a)->Id() == id) return get_self<AlarmVm>(a);
+    return nullptr;
+}
+
+// ── Ringing ────────────────────────────────────────────────────────────────
+
+void AppState::OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clepsy::Instant now) {
+    if (events.empty()) return;
+    for (auto const& ev : events) {
+        if (ev.type == clepsy::TimerEvent::Type::CountdownFinished) {
+            if (auto* t = FindTimer(ev.id)) t->MarkDone(now.wall);
+            if (settings_->PauseMediaOnTimerEnd()) PauseAllMedia();
+        } else if (settings_->PauseMediaDuringAlarm()) {
+            PauseForAlarmAsync();
+        }
+        if (auto* a = FindAlarm(ev.id)) a->Refresh(now);
+        if (auto* t = FindTimer(ev.id)) t->Refresh(now);
+    }
+    if (hwnd_) {
+        FLASHWINFO fi{sizeof(fi), hwnd_, FLASHW_ALL | FLASHW_TIMERNOFG, 0, 0};
+        FlashWindowEx(&fi);
+    }
+    RefreshAlert();
+    OnItemChanged();
+}
+
+void AppState::RefreshAlert() {
+    // Keep showing the current alert while it still rings; otherwise pick the
+    // next ringing timer or alarm, if any.
+    const clepsy::Timer* ringing = nullptr;
+    if (alert_) {
+        const clepsy::Timer* t = engine_.find(alert_->source);
+        if (t && t->state == clepsy::TimerState::Ringing) ringing = t;
+    }
+    if (!ringing)
+        for (auto const& t : engine_.timers())
+            if (t.state == clepsy::TimerState::Ringing && !quiet_.contains(t.id)) {
+                ringing = &t;
+                break;
+            }
+
+    if (!ringing) {
+        clepsy::sounds::Stop();
+        if (alert_) {
+            alert_.reset();
+            Raise(L"HasAlert");
+            Raise(L"AlertTitle");
+            Raise(L"AlertMessage");
+        }
+        return;
+    }
+
+    Alert next{};
+    next.source = ringing->id;
+    std::wstring sound{settings_->DefaultSound()};
+    if (ringing->kind == clepsy::TimerKind::Countdown) {
+        next.title = hstring{ringing->label + L" is done"};
+        next.message = hstring{L"Timer \u00b7 " + clepsy::fmt::Length(ringing->duration)};
+    } else {
+        const auto* a = FindAlarm(ringing->id);
+        if (a) sound = a->Sound();
+        const std::wstring label = ringing->label.empty() ? L"Alarm" : ringing->label;
+        next.title = hstring{label + L" \u00b7 " + clepsy::fmt::ClockText(ringing->alarm.hour, ringing->alarm.minute)};
+        next.message = L"Alarm";
+    }
+    clepsy::sounds::PlayLooping(sound);
+    const bool changed = !alert_ || alert_->source != next.source || alert_->title != next.title;
+    alert_ = next;
+    if (changed) {
+        Raise(L"HasAlert");
+        Raise(L"AlertTitle");
+        Raise(L"AlertMessage");
+    }
+}
+
+void AppState::DismissAlert() {
+    if (!alert_) return;
+    const auto id = alert_->source;
+    if (auto* t = FindTimer(id)) t->Reset();
+    else DismissAlarm(id);
+    RefreshAlert();
+}
+
+void AppState::DismissAlarm(clepsy::TimerId id) {
+    engine_.dismiss(id, clepsy::Instant::now());
+    if (auto* a = FindAlarm(id)) a->Refresh(clepsy::Instant::now());
+    const bool anyAlarmRinging = std::ranges::any_of(engine_.timers(), [](clepsy::Timer const& t) {
+        return t.kind == clepsy::TimerKind::Alarm && t.state == clepsy::TimerState::Ringing;
+    });
+    if (!anyAlarmRinging) ResumeAfterAlarmAsync();
+    RefreshAlert();
+    OnItemChanged();
+}
+
+void AppState::ClearAlertFor(clepsy::TimerId id) {
+    quiet_.erase(id);
+    if (alert_ && alert_->source == id) RefreshAlert();
+}
+
+void AppState::PauseAllMedia() {
+    for (auto const& s : media_->Sessions())
+        if (s.IsPlaying()) get_self<MediaSessionVm>(s)->PauseAsync();
+}
+
+fire_and_forget AppState::PauseForAlarmAsync() {
+    auto strong = get_strong();
+    std::vector<Clepsy::MediaSessionVm> playing;
+    for (auto const& s : media_->Sessions())
+        if (s.IsPlaying()) playing.push_back(s);
+    for (auto const& s : playing)
+        if (co_await get_self<MediaSessionVm>(s)->PauseAsync()) pausedForAlarm_.push_back(s);
+}
+
+fire_and_forget AppState::ResumeAfterAlarmAsync() {
+    auto strong = get_strong();
+    auto paused = std::move(pausedForAlarm_);
+    pausedForAlarm_.clear();
+    for (auto const& s : paused) {
+        bool stillThere = false;
+        for (auto const& live : media_->Sessions())
+            if (live == s) stillThere = true;
+        if (stillThere) co_await get_self<MediaSessionVm>(s)->PlayAsync();
+    }
+}
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+
+void AppState::Tick() {
+    const auto now = clepsy::Instant::now();
+    OnTimerEvents(engine_.tick(now), now);
+
+    for (auto const& t : timers_) get_self<TimerVm>(t)->Refresh(now);
+    for (auto const& s : stopwatches_) get_self<StopwatchVm>(s)->Refresh(now);
+    media_->Tick();
+    sleep_->Tick(now.steady);
+
+    const auto second = duration_cast<seconds>(now.steady.time_since_epoch()).count();
+    if (second != lastSecond_) {
+        lastSecond_ = second;
+        for (auto const& a : alarms_) get_self<AlarmVm>(a)->Refresh(now);
+        UpdateSummaries(now);
+        UpdateMediaSession(now, false);
+    }
+    if (dirty_ && now.steady - lastSave_ >= 2s) SaveNow();
+}
+
+void AppState::OnItemChanged() {
+    if (!initialized_) return;
+    dirty_ = true;
+    const auto now = clepsy::Instant::now();
+    RefreshRunning();
+    UpdateSummaries(now);
+    UpdateMediaSession(now, true);
+}
+
+void AppState::RefreshRunning() {
+    const auto now = clepsy::Instant::now();
+    std::vector<std::pair<int, TimerVm*>> timers;
+    for (auto const& t : timers_) {
+        auto* vm = get_self<TimerVm>(t);
+        switch (vm->State()) {
+        case TimerStatus::Done: timers.push_back({0, vm}); break;
+        case TimerStatus::Running: timers.push_back({1, vm}); break;
+        case TimerStatus::Paused: timers.push_back({2, vm}); break;
+        default: break;
+        }
+    }
+    std::ranges::stable_sort(timers, [&](auto const& a, auto const& b) {
+        if (a.first != b.first) return a.first < b.first;
+        return a.second->Remaining(now) < b.second->Remaining(now);
+    });
+    std::vector<IInspectable> wanted;
+    for (auto& [rank, vm] : timers) wanted.push_back(*vm);
+    for (auto const& s : stopwatches_)
+        if (s.IsRunning()) wanted.push_back(s);
+
+    bool same = wanted.size() == running_.Size();
+    for (uint32_t i = 0; same && i < wanted.size(); ++i) same = running_.GetAt(i) == wanted[i];
+    if (!same) {
+        running_.ReplaceAll(wanted);
+        Raise(L"RunningCount");
+    }
+}
+
+void AppState::UpdateSummaries(clepsy::Instant now) {
+    const auto [hour, minute] = clepsy::fmt::LocalHourMinute(now.wall);
+    Set(greeting_,
+        hstring{hour < 5 ? L"Good evening" : hour < 12 ? L"Good morning" : hour < 18 ? L"Good afternoon" : L"Good evening"},
+        L"Greeting");
+
+    Clepsy::AlarmVm next{nullptr};
+    std::optional<clepsy::WallTime> nextAt;
+    for (auto const& a : alarms_) {
+        auto at = get_self<AlarmVm>(a)->NextAt();
+        if (at && (!nextAt || *at < *nextAt)) {
+            nextAt = at;
+            next = a;
+        }
+    }
+    if (nextAlarm_ != next) {
+        nextAlarm_ = next;
+        Raise(L"NextAlarm");
+    }
+    std::wstring nextText;
+    if (nextAt) {
+        auto [h, m] = clepsy::fmt::LocalHourMinute(*nextAt);
+        nextText = clepsy::fmt::ClockText(h, m);
+    }
+
+    size_t runningTimers = 0, doneTimers = 0;
+    for (auto const& t : timers_) {
+        runningTimers += t.IsRunning();
+        doneTimers += t.IsDone();
+    }
+    Set(summary_,
+        hstring{Join({clepsy::fmt::LongDate(),
+                      runningTimers == 0 ? L"" : runningTimers == 1 ? L"1 timer running"
+                                                                    : std::format(L"{} timers running", runningTimers),
+                      nextText.empty() ? L"" : L"next alarm " + nextText})},
+        L"Summary");
+
+    Set(timersSummary_,
+        hstring{Join({Count(timers_.Size(), L"timer"),
+                      runningTimers ? std::format(L"{} running", runningTimers) : L"",
+                      doneTimers ? std::format(L"{} needs attention", doneTimers) : L""})},
+        L"TimersSummary");
+
+    size_t on = 0;
+    for (auto const& a : alarms_) on += a.Enabled();
+    Set(alarmsSummary_,
+        hstring{Join({Count(alarms_.Size(), L"alarm"), alarms_.Size() ? std::format(L"{} on", on) : L"",
+                      next ? std::format(L"next: {} at {}", std::wstring{next.DisplayLabel()}, nextText) : L""})},
+        L"AlarmsSummary");
+
+    size_t runningStopwatches = 0;
+    for (auto const& s : stopwatches_) runningStopwatches += s.IsRunning();
+    Set(stopwatchesSummary_,
+        hstring{Join({Count(stopwatches_.Size(), L"stopwatch", L"stopwatches"),
+                      stopwatches_.Size() ? std::format(L"{} running", runningStopwatches) : L""})},
+        L"StopwatchesSummary");
+}
+
+// ── System media controls (Clepsy's own timer in the media flyout) ────────
+
+void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
+    if (!smtc_ || !smtc_->available()) return;
+    // Surface a running/ringing countdown or a running stopwatch; never an
+    // idle app, so play/pause stays with the user's music player.
+    std::optional<clepsy::TimerId> target = engine_.primary(now);
+    const clepsy::Timer* t = target ? engine_.find(*target) : nullptr;
+    if (t && t->kind == clepsy::TimerKind::Alarm && t->state != clepsy::TimerState::Ringing) t = nullptr;
+    if (!t) {
+        smtcTarget_ = 0;
+        smtc_->clear();
+        return;
+    }
+    smtcTarget_ = t->id;
+    clepsy::MediaSession::Snapshot s;
+    s.title = t->label.empty() ? L"Clepsy" : t->label;
+    s.running = t->state == clepsy::TimerState::Running || t->state == clepsy::TimerState::Ringing;
+    const clepsy::Duration v = engine_.displayValue(*t, now);
+    switch (t->kind) {
+    case clepsy::TimerKind::Countdown:
+        s.subtitle = t->state == clepsy::TimerState::Ringing ? L"Time's up" : clepsy::fmt::Countdown(v, false) + L" left";
+        s.length = t->duration;
+        s.position = t->duration - v;
+        break;
+    case clepsy::TimerKind::Stopwatch:
+        s.subtitle = clepsy::fmt::Stopwatch(v).first;
+        s.position = v;
+        break;
+    case clepsy::TimerKind::Alarm: s.subtitle = L"Ringing"; break;
+    }
+    smtc_->show(s);
+}
+
+void AppState::OnMediaButton(int button) {
+    const auto b = static_cast<clepsy::MediaButton>(button);
+    const clepsy::Timer* t = smtcTarget_ ? engine_.find(smtcTarget_) : nullptr;
+    if (!t) return;
+    const auto id = t->id;
+    if (t->state == clepsy::TimerState::Ringing) {
+        // Play/Pause on a ringing timer means "dismiss": the natural reaction
+        // to an alarm going off while wearing headphones.
+        if (auto* tv = FindTimer(id)) tv->Reset();
+        else DismissAlarm(id);
+        RefreshAlert();
+        return;
+    }
+    if (auto* tv = FindTimer(id)) {
+        if (b == clepsy::MediaButton::Stop) tv->Reset();
+        else tv->Toggle();
+        return;
+    }
+    for (auto const& s : stopwatches_) {
+        auto* sw = get_self<StopwatchVm>(s);
+        if (sw->Id() != id) continue;
+        if (b == clepsy::MediaButton::Stop) sw->Reset();
+        else sw->Toggle();
+    }
+}
+
+} // namespace winrt::Clepsy::implementation

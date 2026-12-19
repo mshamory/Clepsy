@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Clepsy.StopwatchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Clepsy"
+    xmlns:local="using:Clepsy"
+    xmlns:vm="using:Clepsy">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Stopwatch" />
+                <TextBlock Style="{StaticResource PageSubtitleStyle}" Text="{x:Bind State.StopwatchesSummary, Mode=OneWay}" />
+            </StackPanel>
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Click="AddStopwatch_Click"
+                Style="{StaticResource AccentIconLabelButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Glyph Kind="Add" />
+                    <TextBlock Text="Add stopwatch" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--  The stopwatches  -->
+            <ListView
+                x:Name="List"
+                Margin="-4,0,0,0"
+                ItemsSource="{x:Bind State.Stopwatches}"
+                SelectionChanged="List_SelectionChanged"
+                SelectionMode="Single">
+                <ListView.ItemContainerStyle>
+                    <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                        <Setter Property="Padding" Value="12,10" />
+                        <Setter Property="Margin" Value="0,0,0,4" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StopwatchVm">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Click="Rename_Click" Tag="{x:Bind}" Text="Rename" />
+                                    <MenuFlyoutItem Click="Delete_Click" Tag="{x:Bind}" Text="Delete" />
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
+                            <StackPanel>
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Name, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="{x:Bind SummaryText, Mode=OneWay}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                <TextBlock
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind FullText, Mode=OneWay}" />
+                                <TextBlock
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                    Text="{x:Bind StatusText, Mode=OneWay}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!--  The selected stopwatch  -->
+            <Border
+                Grid.Column="1"
+                Padding="24,28,24,16"
+                Style="{StaticResource CardBorderStyle}">
+                <Grid>
+                    <Grid RowSpacing="16" Visibility="{x:Bind local:Ui.ShowIfSet(State.SelectedStopwatch), Mode=OneWay}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="2">
+                            <TextBlock
+                                FontFamily="{StaticResource ReadoutFontFamily}"
+                                FontSize="68"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind State.SelectedStopwatch.MainText, Mode=OneWay}" />
+                            <TextBlock
+                                Margin="0,0,0,12"
+                                VerticalAlignment="Bottom"
+                                FontFamily="{StaticResource ReadoutFontFamily}"
+                                FontSize="32"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Text="{x:Bind State.SelectedStopwatch.FractionText, Mode=OneWay}" />
+                        </StackPanel>
+
+                        <TextBlock
+                            Grid.Row="1"
+                            HorizontalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind State.SelectedStopwatch.CurrentLapText, Mode=OneWay}" />
+
+                        <StackPanel
+                            Grid.Row="2"
+                            Margin="0,4,0,8"
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="16">
+                            <Button
+                                VerticalAlignment="Center"
+                                Click="Lap_Click"
+                                Style="{StaticResource IconLabelButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:Glyph Kind="Flag" />
+                                    <TextBlock Text="Lap" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                Width="56"
+                                Height="56"
+                                AutomationProperties.Name="Start or pause"
+                                Click="Toggle_Click"
+                                CornerRadius="28"
+                                Style="{StaticResource PlayButtonStyle}">
+                                <controls:Glyph
+                                    Width="20"
+                                    Height="20"
+                                    Kind="{x:Bind local:Ui.PlayGlyph(State.SelectedStopwatch.IsRunning), Mode=OneWay}" />
+                            </Button>
+                            <Button
+                                VerticalAlignment="Center"
+                                Click="Reset_Click"
+                                Style="{StaticResource IconLabelButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:Glyph Kind="Reset" />
+                                    <TextBlock Text="Reset" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <Grid Grid.Row="3">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid
+                                Padding="16,8"
+                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,0,0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="120" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource TertiaryCaptionStyle}" Text="Lap" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                    Text="Lap time" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                    Text="Overall" />
+                                <TextBlock
+                                    Grid.Column="3"
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource TertiaryCaptionStyle}"
+                                    Text="vs. previous" />
+                            </Grid>
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsRepeater ItemsSource="{x:Bind State.SelectedStopwatch.Laps, Mode=OneWay}">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LapVm">
+                                            <Grid
+                                                Padding="16,10"
+                                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                                BorderThickness="0,0,0,1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="160" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="120" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Style="{x:Bind local:Ui.LapStyle(Kind), Mode=OneWay}" Text="{x:Bind NumberText, Mode=OneWay}" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Style="{x:Bind local:Ui.LapStyle(Kind), Mode=OneWay}"
+                                                    Text="{x:Bind LapText}" />
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Text="{x:Bind OverallText}" />
+                                                <TextBlock
+                                                    Grid.Column="3"
+                                                    HorizontalAlignment="Right"
+                                                    Style="{x:Bind local:Ui.LapStyle(Kind), Mode=OneWay}"
+                                                    Text="{x:Bind DeltaText}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+
+                    <StackPanel
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="8"
+                        Visibility="{x:Bind local:Ui.ShowIfUnset(State.SelectedStopwatch), Mode=OneWay}">
+                        <controls:Glyph
+                            Width="32"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Kind="Stopwatch" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Text="No stopwatches yet" />
+                        <HyperlinkButton
+                            HorizontalAlignment="Center"
+                            Click="AddStopwatch_Click"
+                            Content="Add a stopwatch" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

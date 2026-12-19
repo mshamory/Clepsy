@@ -1,0 +1,223 @@
+#include "TimerEngine.h"
+
+#include <algorithm>
+
+namespace clepsy {
+
+using std::chrono::duration_cast;
+
+TimerEngine::TimerEngine(const std::chrono::time_zone* tz) : tz_(tz) {}
+
+TimerId TimerEngine::add(Timer t) {
+    t.id = nextId_++;
+    timers_.push_back(std::move(t));
+    return timers_.back().id;
+}
+
+TimerId TimerEngine::addCountdown(std::wstring label, Duration duration) {
+    Timer t;
+    t.kind = TimerKind::Countdown;
+    t.label = std::move(label);
+    t.duration = duration;
+    return add(std::move(t));
+}
+
+TimerId TimerEngine::addStopwatch(std::wstring label) {
+    Timer t;
+    t.kind = TimerKind::Stopwatch;
+    t.label = std::move(label);
+    return add(std::move(t));
+}
+
+TimerId TimerEngine::addAlarm(std::wstring label, AlarmSpec spec) {
+    Timer t;
+    t.kind = TimerKind::Alarm;
+    t.label = std::move(label);
+    t.alarm = spec;
+    return add(std::move(t));
+}
+
+bool TimerEngine::remove(TimerId id) {
+    return std::erase_if(timers_, [id](const Timer& t) { return t.id == id; }) > 0;
+}
+
+Timer* TimerEngine::find(TimerId id) {
+    auto it = std::ranges::find(timers_, id, &Timer::id);
+    return it == timers_.end() ? nullptr : &*it;
+}
+
+const Timer* TimerEngine::find(TimerId id) const {
+    auto it = std::ranges::find(timers_, id, &Timer::id);
+    return it == timers_.end() ? nullptr : &*it;
+}
+
+void TimerEngine::start(TimerId id, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->state == TimerState::Running || t->state == TimerState::Ringing) return;
+    if (t->kind == TimerKind::Alarm) {
+        t->nextFire = next_occurrence(t->alarm, now.wall, tz_);
+    } else {
+        if (t->kind == TimerKind::Countdown && t->clock.elapsed(now.steady) >= t->duration)
+            t->clock.reset(); // restarting a finished countdown starts over
+        t->clock.start(now.steady);
+    }
+    t->state = TimerState::Running;
+}
+
+void TimerEngine::pause(TimerId id, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->state != TimerState::Running) return;
+    if (t->kind == TimerKind::Alarm) {
+        t->nextFire.reset();
+        t->state = TimerState::Idle;
+    } else {
+        t->clock.pause(now.steady);
+        t->state = TimerState::Paused;
+    }
+}
+
+void TimerEngine::toggle(TimerId id, Instant now) {
+    const Timer* t = find(id);
+    if (!t) return;
+    switch (t->state) {
+    case TimerState::Running: pause(id, now); break;
+    case TimerState::Ringing: dismiss(id, now); break;
+    default: start(id, now); break;
+    }
+}
+
+void TimerEngine::reset(TimerId id) {
+    Timer* t = find(id);
+    if (!t) return;
+    t->clock.reset();
+    t->laps.clear();
+    t->nextFire.reset();
+    t->state = TimerState::Idle;
+}
+
+void TimerEngine::lap(TimerId id, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->kind != TimerKind::Stopwatch) return;
+    const Duration e = t->clock.elapsed(now.steady);
+    if (e <= Duration{0}) return; // nothing to mark yet
+    t->laps.push_back(e);
+}
+
+void TimerEngine::addTime(TimerId id, Duration delta, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->kind != TimerKind::Countdown || delta <= Duration{0}) return;
+    if (t->state == TimerState::Ringing) {
+        if (delta > t->duration) t->duration = delta;
+        t->clock.restore(t->duration - delta, true, now.steady);
+        t->state = TimerState::Running;
+        return;
+    }
+    const Duration elapsed = t->clock.elapsed(now.steady);
+    if (elapsed >= delta) {
+        t->clock.restore(elapsed - delta, t->clock.running(), now.steady);
+    } else {
+        t->duration += delta - elapsed;
+        t->clock.restore(Duration{0}, t->clock.running(), now.steady);
+    }
+}
+
+void TimerEngine::updateAlarm(TimerId id, AlarmSpec spec, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->kind != TimerKind::Alarm) return;
+    t->alarm = spec;
+    if (t->state == TimerState::Running) t->nextFire = next_occurrence(spec, now.wall, tz_);
+}
+
+void TimerEngine::dismiss(TimerId id, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->state != TimerState::Ringing) return;
+    if (t->kind == TimerKind::Alarm && t->alarm.weekdays != 0) {
+        t->nextFire = next_occurrence(t->alarm, now.wall, tz_);
+        t->state = TimerState::Running;
+    } else {
+        t->clock.reset();
+        t->nextFire.reset();
+        t->state = TimerState::Idle;
+    }
+}
+
+void TimerEngine::snooze(TimerId id, Instant now) {
+    Timer* t = find(id);
+    if (!t || t->state != TimerState::Ringing) return;
+    if (t->kind == TimerKind::Alarm) {
+        t->nextFire = now.wall + t->alarm.snooze;
+        t->state = TimerState::Running;
+    } else {
+        // Countdown snooze: extend by the snooze length from now.
+        t->clock.reset();
+        t->duration = duration_cast<Duration>(t->alarm.snooze);
+        t->clock.start(now.steady);
+        t->state = TimerState::Running;
+    }
+}
+
+Duration TimerEngine::displayValue(const Timer& t, Instant now) const {
+    switch (t.kind) {
+    case TimerKind::Countdown:
+        return std::max(Duration{0}, t.duration - t.clock.elapsed(now.steady));
+    case TimerKind::Stopwatch:
+        return t.clock.elapsed(now.steady);
+    case TimerKind::Alarm:
+        if (!t.nextFire || *t.nextFire <= now.wall) return Duration{0};
+        return duration_cast<Duration>(*t.nextFire - now.wall);
+    }
+    return Duration{0};
+}
+
+std::vector<TimerEvent> TimerEngine::tick(Instant now) {
+    std::vector<TimerEvent> events;
+    for (Timer& t : timers_) {
+        if (t.state != TimerState::Running) continue;
+        if (t.kind == TimerKind::Countdown && t.clock.elapsed(now.steady) >= t.duration) {
+            t.clock.pause(now.steady);
+            t.state = TimerState::Ringing;
+            events.push_back({TimerEvent::Type::CountdownFinished, t.id});
+        } else if (t.kind == TimerKind::Alarm && t.nextFire && *t.nextFire <= now.wall) {
+            t.state = TimerState::Ringing;
+            events.push_back({TimerEvent::Type::AlarmTriggered, t.id});
+        }
+    }
+    return events;
+}
+
+std::optional<Duration> TimerEngine::timeUntilNextDeadline(Instant now) const {
+    std::optional<Duration> best;
+    for (const Timer& t : timers_) {
+        if (t.state != TimerState::Running || t.kind == TimerKind::Stopwatch) continue;
+        const Duration d = displayValue(t, now);
+        if (!best || d < *best) best = d;
+    }
+    return best;
+}
+
+std::optional<TimerId> TimerEngine::primary(Instant now) const {
+    const Timer* best = nullptr;
+    auto rank = [](const Timer& t) {
+        if (t.state == TimerState::Ringing) return 0;
+        if (t.state != TimerState::Running) return 99;
+        switch (t.kind) {
+        case TimerKind::Countdown: return 1;
+        case TimerKind::Stopwatch: return 2;
+        case TimerKind::Alarm: return 3;
+        }
+        return 99;
+    };
+    for (const Timer& t : timers_) {
+        const int r = rank(t);
+        if (r == 99) continue;
+        if (!best || r < rank(*best) ||
+            (r == rank(*best) && t.kind != TimerKind::Stopwatch &&
+             displayValue(t, now) < displayValue(*best, now))) {
+            best = &t;
+        }
+    }
+    if (!best) return std::nullopt;
+    return best->id;
+}
+
+} // namespace clepsy

@@ -1,0 +1,58 @@
+import "ViewModels\ViewModels.idl";
+
+namespace Clepsy
+{
+    // Draws one of the design's icons scaled to the control's size, in the inherited Foreground.
+    runtimeclass Glyph : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        Glyph();
+        String Kind;
+        static Microsoft.UI.Xaml.DependencyProperty KindProperty{ get; };
+    }
+
+    // A determinate progress ring with round caps that starts at 12 o'clock and runs clockwise.
+    runtimeclass ArcRing : Microsoft.UI.Xaml.Controls.Grid
+    {
+        ArcRing();
+        Double Value;
+        Double Thickness;
+        Microsoft.UI.Xaml.Media.Brush RingBrush;
+        Microsoft.UI.Xaml.Media.Brush TrackBrush;
+        static Microsoft.UI.Xaml.DependencyProperty ValueProperty{ get; };
+        static Microsoft.UI.Xaml.DependencyProperty ThicknessProperty{ get; };
+        static Microsoft.UI.Xaml.DependencyProperty RingBrushProperty{ get; };
+        static Microsoft.UI.Xaml.DependencyProperty TrackBrushProperty{ get; };
+    }
+
+    // Picks the card template for the mixed timer/stopwatch list on the Overview page.
+    runtimeclass RunningTemplateSelector : Microsoft.UI.Xaml.Controls.DataTemplateSelector
+    {
+        RunningTemplateSelector();
+        Microsoft.UI.Xaml.DataTemplate TimerTemplate;
+        Microsoft.UI.Xaml.DataTemplate StopwatchTemplate;
+    }
+
+    // Functions for x:Bind. State-dependent colors are returned as styles so
+    // their ThemeResource brushes keep following Light/Dark switches.
+    static runtimeclass Ui
+    {
+        static Microsoft.UI.Xaml.Visibility Show(Boolean value);
+        static Microsoft.UI.Xaml.Visibility Hide(Boolean value);
+        static Microsoft.UI.Xaml.Visibility ShowIfAny(Int32 count);
+        static Microsoft.UI.Xaml.Visibility ShowIfNone(Int32 count);
+        static Microsoft.UI.Xaml.Visibility ShowIfSet(Object value);
+        static Microsoft.UI.Xaml.Visibility ShowIfUnset(Object value);
+        static Microsoft.UI.Xaml.Visibility ShowIfText(String value);
+        static String PlayGlyph(Boolean playing);
+        static String PlayLabel(Boolean playing);
+        static Double Opacity(Boolean enabled);
+        static Microsoft.UI.Xaml.Style RingStyle(TimerStatus state);
+        static Microsoft.UI.Xaml.Style ReadoutStyle(TimerStatus state);
+        static Microsoft.UI.Xaml.Style CardStyle(Boolean attention);
+        static Microsoft.UI.Xaml.Style SelectableCardStyle(Boolean selected);
+        static Microsoft.UI.Xaml.Style LapStyle(LapKind kind);
+        static Microsoft.UI.Xaml.Style ToggleIconStyle(Boolean active);
+        static Microsoft.UI.Xaml.Style RepeatStyle(Windows.Media.MediaPlaybackAutoRepeatMode mode);
+        static Microsoft.UI.Xaml.Style PresetStyle(Int32 selected, Int32 value);
+    }
+}

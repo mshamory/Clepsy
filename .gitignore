@@ -1,0 +1,24 @@
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+
+# IDEs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.user
+
+# Compiler / linker artifacts
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.lib
+*.exp
+*.res
+*.dmp
+
+# NuGet packages (restored by scripts/build.ps1)
+/packages/

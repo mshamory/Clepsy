@@ -1,0 +1,151 @@
+// View models bound from XAML with x:Bind. Everything XAML reads is declared here;
+// actions that only code-behind calls live on the implementation types.
+namespace Clepsy
+{
+    enum TimerStatus { Ready, Running, Paused, Done };
+    enum LapKind { Normal, Best, Worst };
+
+    runtimeclass TimerVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String Name{ get; };
+        TimerStatus State{ get; };
+        Boolean IsRunning{ get; };
+        Boolean IsDone{ get; };
+        String RemainingText{ get; };
+        String DetailText{ get; };
+        Double Progress{ get; };
+        Double RemainingFontSize{ get; };
+        void Toggle();
+        void Reset();
+        void AddMinute();
+    }
+
+    runtimeclass AlarmVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String Label{ get; };
+        String DisplayLabel{ get; };
+        String TimeText{ get; };
+        String PeriodText{ get; };
+        String DetailText{ get; };
+        Boolean Enabled;
+        Windows.Foundation.IReference<Boolean> Mon;
+        Windows.Foundation.IReference<Boolean> Tue;
+        Windows.Foundation.IReference<Boolean> Wed;
+        Windows.Foundation.IReference<Boolean> Thu;
+        Windows.Foundation.IReference<Boolean> Fri;
+        Windows.Foundation.IReference<Boolean> Sat;
+        Windows.Foundation.IReference<Boolean> Sun;
+    }
+
+    runtimeclass LapVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        LapKind Kind{ get; };
+        String NumberText{ get; };
+        String LapText{ get; };
+        String OverallText{ get; };
+        String DeltaText{ get; };
+    }
+
+    runtimeclass StopwatchVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String Name{ get; };
+        Boolean IsRunning{ get; };
+        Boolean IsSelected{ get; };
+        String MainText{ get; };
+        String FractionText{ get; };
+        String FullText{ get; };
+        String CurrentLapText{ get; };
+        String SummaryText{ get; };
+        String StatusText{ get; };
+        Windows.Foundation.Collections.IObservableVector<LapVm> Laps{ get; };
+        void Toggle();
+        void Lap();
+        void Reset();
+    }
+
+    runtimeclass MediaSessionVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String AppName{ get; };
+        String Title{ get; };
+        String Artist{ get; };
+        String AlbumLine{ get; };
+        Microsoft.UI.Xaml.Media.ImageSource Thumbnail{ get; };
+        String Status{ get; };
+        String StatusLine{ get; };
+        Boolean IsPlaying{ get; };
+        Boolean IsFocused{ get; };
+        Boolean CanPlayPause{ get; };
+        Boolean CanNext{ get; };
+        Boolean CanPrevious{ get; };
+        Boolean CanShuffle{ get; };
+        Boolean CanRepeat{ get; };
+        Boolean CanSeek{ get; };
+        Boolean IsShuffle{ get; };
+        Windows.Media.MediaPlaybackAutoRepeatMode RepeatMode{ get; };
+        String PlaybackType{ get; };
+        String ShuffleLabel{ get; };
+        String RepeatLabel{ get; };
+        String RateLabel{ get; };
+        Boolean HasTimeline{ get; };
+        Double PositionSeconds{ get; };
+        Double DurationSeconds{ get; };
+        String PositionText{ get; };
+        String RemainingText{ get; };
+        String DurationText{ get; };
+    }
+
+    runtimeclass MediaService : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        Windows.Foundation.Collections.IObservableVector<MediaSessionVm> Sessions{ get; };
+        Int32 SessionCount{ get; };
+        MediaSessionVm Focused{ get; };
+        Boolean HasFocused{ get; };
+        String SummaryText{ get; };
+    }
+
+    runtimeclass SleepTimerVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        Int32 SelectedMinutes{ get; };
+        Boolean IsRunning{ get; };
+        String DisplayText{ get; };
+        String ButtonText{ get; };
+        String Glyph{ get; };
+    }
+
+    runtimeclass SettingsVm : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        String Theme;
+        Boolean PauseMediaOnTimerEnd;
+        Boolean PauseMediaDuringAlarm;
+        Boolean StopwatchFollowsPlayback;
+        String DefaultSound;
+        Int32 DefaultSnoozeMinutes;
+    }
+
+    runtimeclass AppState : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        static AppState Current{ get; };
+
+        Windows.Foundation.Collections.IObservableVector<TimerVm> Timers{ get; };
+        Windows.Foundation.Collections.IObservableVector<AlarmVm> Alarms{ get; };
+        Windows.Foundation.Collections.IObservableVector<StopwatchVm> Stopwatches{ get; };
+        Windows.Foundation.Collections.IObservableVector<Object> Running{ get; };
+        MediaService Media{ get; };
+        SleepTimerVm SleepTimer{ get; };
+        SettingsVm Settings{ get; };
+
+        AlarmVm NextAlarm{ get; };
+        StopwatchVm SelectedStopwatch;
+        String Greeting{ get; };
+        String Summary{ get; };
+        String TimersSummary{ get; };
+        String AlarmsSummary{ get; };
+        String StopwatchesSummary{ get; };
+        Int32 RunningCount{ get; };
+        Int32 TimerCount{ get; };
+        Int32 AlarmCount{ get; };
+        Boolean HasAlert{ get; };
+        String AlertTitle{ get; };
+        String AlertMessage{ get; };
+    }
+}
