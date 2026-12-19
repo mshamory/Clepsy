@@ -60,8 +60,20 @@ std::optional<StateDto> Load() {
     if (!in) return std::nullopt;
     std::stringstream buffer;
     buffer << in.rdbuf();
+    in.close();
+    std::string text = buffer.str();
+    // Editors (and PowerShell's Set-Content -Encoding utf8) may add a UTF-8 byte-order mark.
+    if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
     JsonObject root{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(buffer.str()), root)) return std::nullopt;
+    if (!JsonObject::TryParse(winrt::to_hstring(text), root)) {
+        // Unreadable: keep it beside the new state instead of overwriting it on the next save.
+        SYSTEMTIME t{};
+        GetLocalTime(&t);
+        const std::wstring aside = std::format(L"{}\\state.unreadable-{:04}{:02}{:02}-{:02}{:02}{:02}.json", Folder(), t.wYear,
+                                               t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        MoveFileExW(FilePath().c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING);
+        return std::nullopt;
+    }
 
     StateDto s;
     s.savedAt = GetInt(root, L"savedAt");

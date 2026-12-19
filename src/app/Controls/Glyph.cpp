@@ -29,13 +29,12 @@ Glyph::Glyph() {
     IsTabStop(false);
 
     // A Segoe Fluent Icons glyph at its design size (16), scaled to the control's
-    // Width/Height; it is drawn in the control's (inherited) Foreground.
+    // Width/Height. Its colour is inherited (the button's foreground, or this
+    // control's own Foreground when set), so it follows theme changes and the
+    // button's pointer-over, pressed and disabled states. A binding to Foreground
+    // here would not: it kept the light theme's colour after switching to dark.
     icon_.FontFamily(clepsy::icons::SymbolFont());
     icon_.FontSize(16);
-    Data::Binding binding;
-    binding.Source(*this);
-    binding.Path(PropertyPath{L"Foreground"});
-    icon_.SetBinding(Controls::IconElement::ForegroundProperty(), binding);
 
     Controls::Viewbox viewbox;
     viewbox.Stretch(Media::Stretch::Uniform);
