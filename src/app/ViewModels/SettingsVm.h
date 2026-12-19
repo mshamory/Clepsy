@@ -20,6 +20,9 @@ struct SettingsVm : SettingsVmT<SettingsVm>, clepsy::ui::Observable<SettingsVm> 
     void DefaultSound(hstring const& v) { Update(defaultSound_, v, L"DefaultSound"); }
     int32_t DefaultSnoozeMinutes() const { return defaultSnooze_; }
     void DefaultSnoozeMinutes(int32_t v) { Update(defaultSnooze_, v, L"DefaultSnoozeMinutes"); }
+    // Closing the main window hides it; Clepsy keeps running in the notification area.
+    bool CloseToTray() const { return closeToTray_; }
+    void CloseToTray(bool v) { Update(closeToTray_, v, L"CloseToTray"); }
 
     // Called with the property name after any change (persistence, theme).
     std::function<void(std::wstring_view)> Changed;
@@ -36,6 +39,7 @@ private:
     bool stopwatchFollows_ = false;
     hstring defaultSound_{L"Alarm"};
     int32_t defaultSnooze_ = 10;
+    bool closeToTray_ = true;
 };
 
 } // namespace winrt::Clepsy::implementation

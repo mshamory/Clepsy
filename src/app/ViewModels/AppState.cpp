@@ -9,6 +9,7 @@
 #include "Services/MediaSession.h"
 #include "Services/Sounds.h"
 #include "Services/Storage.h"
+#include "Services/TrayIcon.h"
 
 using namespace std::chrono;
 using namespace std::chrono_literals;
@@ -94,6 +95,23 @@ void AppState::AttachWindow(HWND hwnd) {
     smtc_ = std::make_unique<clepsy::MediaSession>(hwnd, ui, [this](clepsy::MediaButton b) {
         OnMediaButton(static_cast<int>(b));
     });
+    taskbar_.Attach(hwnd);
+    tray_ = std::make_unique<clepsy::TrayIcon>();
+    tray_->Activated = [this] {
+        if (OpenRequested) OpenRequested();
+    };
+    tray_->BuildMenu = [this] {
+        std::vector<clepsy::TrayIcon::MenuItem> items;
+        items.push_back({L"Open Clepsy", [this] { if (OpenRequested) OpenRequested(); }, true});
+        items.push_back({});
+        auto timers = TrayTimerItems();
+        if (timers.empty()) items.push_back({L"No timers running", nullptr});
+        for (auto& [text, action] : timers) items.push_back({std::move(text), std::move(action)});
+        items.push_back({});
+        items.push_back({L"Quit Clepsy", [this] { if (QuitRequested) QuitRequested(); }});
+        return items;
+    };
+    UpdateShell(clepsy::Instant::now());
 }
 
 void AppState::Load() {
@@ -124,6 +142,7 @@ void AppState::Load() {
     settings_->StopwatchFollowsPlayback(st.stopwatchFollowsPlayback);
     settings_->DefaultSound(hstring{st.defaultSound});
     settings_->DefaultSnoozeMinutes(st.defaultSnoozeMinutes);
+    settings_->CloseToTray(st.closeToTray);
 
     for (auto const& t : s.timers) {
         const auto id = engine_.addCountdown(t.name, clepsy::Duration{t.durationMs});
@@ -230,7 +249,8 @@ void AppState::SaveNow() {
     }
     s.settings = {std::wstring{settings_->Theme()},        settings_->PauseMediaOnTimerEnd(),
                   settings_->PauseMediaDuringAlarm(),     settings_->StopwatchFollowsPlayback(),
-                  std::wstring{settings_->DefaultSound()}, settings_->DefaultSnoozeMinutes()};
+                  std::wstring{settings_->DefaultSound()}, settings_->DefaultSnoozeMinutes(),
+                  settings_->CloseToTray()};
     clepsy::storage::Save(s);
     dirty_ = false;
     lastSave_ = now.steady;
@@ -459,6 +479,7 @@ void AppState::Tick() {
         for (auto const& a : alarms_) get_self<AlarmVm>(a)->Refresh(now);
         UpdateSummaries(now);
         UpdateMediaSession(now, false);
+        UpdateShell(now);
     }
     if (dirty_ && now.steady - lastSave_ >= 2s) SaveNow();
 }
@@ -470,6 +491,7 @@ void AppState::OnItemChanged() {
     RefreshRunning();
     UpdateSummaries(now);
     UpdateMediaSession(now, true);
+    UpdateShell(now);
 }
 
 void AppState::RefreshRunning() {
@@ -525,6 +547,7 @@ void AppState::UpdateSummaries(clepsy::Instant now) {
         auto [h, m] = clepsy::fmt::LocalHourMinute(*nextAt);
         nextText = clepsy::fmt::ClockText(h, m);
     }
+    nextAlarmText_ = nextText.empty() ? L"" : L"Next alarm " + nextText;
 
     size_t runningTimers = 0, doneTimers = 0;
     for (auto const& t : timers_) {
@@ -617,6 +640,94 @@ void AppState::OnMediaButton(int button) {
         if (b == clepsy::MediaButton::Stop) sw->Reset();
         else sw->Toggle();
     }
+}
+
+// ── Taskbar button and notification area ─────────────────────────────────
+
+namespace {
+
+std::wstring MenuText(std::wstring text) {
+    // '&' marks a mnemonic in menu text.
+    for (size_t i = 0; (i = text.find(L'&', i)) != std::wstring::npos; i += 2) text.insert(i, 1, L'&');
+    return text;
+}
+
+} // namespace
+
+void AppState::Shutdown() {
+    tray_.reset();
+    taskbar_.Show(clepsy::TaskbarProgress::State::None, 0);
+}
+
+void AppState::UpdateShell(clepsy::Instant now) {
+    using Progress = clepsy::TaskbarProgress::State;
+    const std::optional<clepsy::TimerId> target = engine_.primary(now);
+    const clepsy::Timer* t = target ? engine_.find(*target) : nullptr;
+
+    // Taskbar button: the primary countdown's progress, red while anything rings.
+    if (!t) taskbar_.Show(Progress::None, 0);
+    else if (t->state == clepsy::TimerState::Ringing) taskbar_.Show(Progress::Error, 1);
+    else if (t->kind == clepsy::TimerKind::Countdown && t->duration.count() > 0) {
+        const double left = static_cast<double>(engine_.displayValue(*t, now).count());
+        taskbar_.Show(Progress::Normal, 1.0 - left / static_cast<double>(t->duration.count()));
+    } else taskbar_.Show(Progress::None, 0);
+
+    if (!tray_) return;
+    std::wstring tip = L"Clepsy";
+    if (t) {
+        const std::wstring name = t->label.empty() ? std::wstring{L"Timer"} : t->label;
+        const clepsy::Duration v = engine_.displayValue(*t, now);
+        if (t->state == clepsy::TimerState::Ringing)
+            tip += L"\n" + name + (t->kind == clepsy::TimerKind::Countdown ? L" \u00b7 time's up" : L" \u00b7 ringing");
+        else if (t->kind == clepsy::TimerKind::Countdown)
+            tip += L"\n" + name + L" \u00b7 " + clepsy::fmt::Countdown(v, false) + L" left";
+        else if (t->kind == clepsy::TimerKind::Stopwatch)
+            tip += L"\n" + name + L" \u00b7 " + clepsy::fmt::Stopwatch(v).first;
+    }
+    if (!nextAlarmText_.empty()) tip += L"\n" + nextAlarmText_;
+    tray_->SetTooltip(tip);
+}
+
+std::vector<std::pair<std::wstring, std::function<void()>>> AppState::TrayTimerItems() {
+    const auto now = clepsy::Instant::now();
+    std::vector<std::pair<std::wstring, std::function<void()>>> items;
+    auto add = [&](clepsy::TimerId id, std::function<void()> toggle) {
+        const clepsy::Timer* t = engine_.find(id);
+        if (!t || items.size() >= 10) return;
+        const std::wstring name = MenuText(t->label.empty() ? std::wstring{L"Timer"} : t->label);
+        const clepsy::Duration v = engine_.displayValue(*t, now);
+        const std::wstring time =
+            t->kind == clepsy::TimerKind::Countdown ? clepsy::fmt::Countdown(v, false) : clepsy::fmt::Stopwatch(v).first;
+        switch (t->state) {
+        case clepsy::TimerState::Running: items.emplace_back(L"Pause " + name + L"\t" + time, std::move(toggle)); break;
+        case clepsy::TimerState::Paused: items.emplace_back(L"Resume " + name + L"\t" + time, std::move(toggle)); break;
+        case clepsy::TimerState::Ringing:
+            items.emplace_back(L"Dismiss " + name, [this, id] {
+                if (auto* tv = FindTimer(id)) tv->Reset();
+                RefreshAlert();
+            });
+            break;
+        default: break;
+        }
+    };
+    for (auto const& a : alarms_) {
+        const auto id = get_self<AlarmVm>(a)->Id();
+        if (const auto* t = engine_.find(id); t && t->state == clepsy::TimerState::Ringing && items.size() < 10) {
+            items.emplace_back(L"Dismiss " + MenuText(t->label.empty() ? std::wstring{L"Alarm"} : t->label), [this, id] {
+                DismissAlarm(id);
+                RefreshAlert();
+            });
+        }
+    }
+    for (auto const& tv : timers_) {
+        auto* vm = get_self<TimerVm>(tv);
+        add(vm->Id(), [vm = vm->get_strong()] { vm->Toggle(); });
+    }
+    for (auto const& sv : stopwatches_) {
+        auto* vm = get_self<StopwatchVm>(sv);
+        add(vm->Id(), [vm = vm->get_strong()] { vm->Toggle(); });
+    }
+    return items;
 }
 
 } // namespace winrt::Clepsy::implementation

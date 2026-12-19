@@ -42,6 +42,7 @@ struct SettingsDto {
     bool stopwatchFollowsPlayback = false;
     std::wstring defaultSound = L"Alarm";
     int defaultSnoozeMinutes = 10;
+    bool closeToTray = true;
 };
 
 struct StateDto {

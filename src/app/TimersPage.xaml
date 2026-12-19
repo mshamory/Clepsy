@@ -71,7 +71,7 @@
                     <TextBlock
                         HorizontalAlignment="Center"
                         Style="{StaticResource SecondaryCaptionStyle}"
-                        Text="Use a quick start above, or add your own. Timers ring while Clepsy is open." />
+                        Text="Use a quick start above, or add your own. Timers ring while Clepsy is running." />
                 </StackPanel>
             </Border>
         </StackPanel>

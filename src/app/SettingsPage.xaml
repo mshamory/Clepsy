@@ -52,10 +52,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Timers and alarms ring inside Clepsy while it is open" />
+                        <TextBlock Text="Timers and alarms ring while Clepsy is running" />
                         <TextBlock
                             Style="{StaticResource SecondaryCaptionStyle}"
-                            Text="Clepsy plays the alarm sound and flashes its taskbar button. Ringing when Clepsy is closed, through Windows notifications, is planned."
+                            Text="Clepsy plays the alarm sound and flashes its taskbar button. Ringing after you quit Clepsy, through Windows notifications, is planned."
                             TextWrapping="Wrap" />
                     </StackPanel>
                     <Button
@@ -63,6 +63,33 @@
                         VerticalAlignment="Center"
                         Click="NotificationSettings_Click"
                         Content="Open sound settings" />
+                </Grid>
+            </Border>
+
+            <TextBlock
+                Margin="0,20,0,4"
+                Style="{StaticResource SectionHeaderStyle}"
+                Text="Background" />
+            <Border Padding="16" Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Keep running in the notification area when closed" />
+                        <TextBlock
+                            Style="{StaticResource SecondaryCaptionStyle}"
+                            Text="Timers and alarms keep ringing after you close the window. Use the Clepsy icon in the notification area to open or quit Clepsy."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        IsOn="{x:Bind State.Settings.CloseToTray, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
                 </Grid>
             </Border>
 

@@ -101,11 +101,14 @@
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
     <ClCompile>
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
     <ClCompile>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- Static C++ runtime: the release zip runs without the VC++ Redistributable (Windows 10 and 11 ship the UCRT). -->
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
@@ -175,6 +178,8 @@
     <ClInclude Include="Services\MediaSession.h" />
     <ClInclude Include="Services\Sounds.h" />
     <ClInclude Include="Services\Storage.h" />
+    <ClInclude Include="Services\Taskbar.h" />
+    <ClInclude Include="Services\TrayIcon.h" />
   </ItemGroup>
 
   <ItemGroup>
@@ -210,6 +215,8 @@
     <ClCompile Include="Services\MediaSession.cpp" />
     <ClCompile Include="Services\Sounds.cpp" />
     <ClCompile Include="Services\Storage.cpp" />
+    <ClCompile Include="Services\Taskbar.cpp" />
+    <ClCompile Include="Services\TrayIcon.cpp" />
     <!-- Shared timer engine (also built by tests/CoreTests.vcxproj); no precompiled header. -->
     <ClCompile Include="..\core\Format.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="..\core\Timer.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>

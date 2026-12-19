@@ -27,10 +27,10 @@
             </Grid>
 
             <InfoBar
-                Title="Keep Clepsy open"
+                Title="Keep Clepsy running"
                 IsClosable="False"
                 IsOpen="True"
-                Message="Alarms ring while Clepsy is open. Keep it running, minimized if you like, so they can sound.">
+                Message="Alarms ring while Clepsy is running. Closing the window keeps it in the notification area, so they can still sound.">
                 <InfoBar.ActionButton>
                     <HyperlinkButton Click="NotificationSettings_Click" Content="Sound settings" />
                 </InfoBar.ActionButton>

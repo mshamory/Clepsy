@@ -120,6 +120,7 @@ namespace Clepsy
         Boolean StopwatchFollowsPlayback;
         String DefaultSound;
         Int32 DefaultSnoozeMinutes;
+        Boolean CloseToTray;
     }
 
     runtimeclass AppState : Microsoft.UI.Xaml.Data.INotifyPropertyChanged

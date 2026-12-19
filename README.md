@@ -1,10 +1,10 @@
 # Clepsy
 
-A small native Windows app for **alarms, countdowns and stopwatches**: as many as you like, all at once. It also works with **your media keys and the Windows media flyout**. The timer you're watching appears as "now playing", Play/Pause on your keyboard or headset starts, pauses or dismisses it, and alarms can pause your music while they ring. A **Now playing** page shows and controls what other apps are playing (Spotify, browser tabs, …), with a sleep timer that can stop at the end of the track.
+A small native Windows 10 and 11 app for **alarms, countdowns and stopwatches**: as many as you like, all at once. It also works with **your media keys and the Windows media flyout**. The timer you're watching appears as "now playing", Play/Pause on your keyboard or headset starts, pauses or dismisses it, and alarms can pause your music while they ring. A **Now playing** page shows and controls what other apps are playing (Spotify, browser tabs, …), with a sleep timer that can stop at the end of the track.
 
 Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](docs/PLAN.md) for the design and roadmap.
 
-> Status: **M2 in progress.** The UI follows the WinUI 3 design: Overview, Timers, Alarms, Stopwatch, Now playing, Settings, plus compact-overlay windows. State is saved to `%LOCALAPPDATA%\Clepsy\state.json`. Alarms ring only while Clepsy is open; Windows notifications are planned (M4).
+> Status: **M2 done.** The UI follows the WinUI 3 design: Overview, Timers, Alarms, Stopwatch, Now playing, Settings, plus compact-overlay windows. Clepsy keeps running in the notification area when you close its window, and its taskbar button shows the current countdown. State is saved to `%LOCALAPPDATA%\Clepsy\state.json`. Alarms ring while Clepsy is running; Windows notifications for when it has quit are planned (M4).
 
 ## Prerequisites
 

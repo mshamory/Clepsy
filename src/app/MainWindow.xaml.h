@@ -36,6 +36,7 @@ private:
     void UpdateTitleBarRegions();
 
     std::vector<SearchResult> results_;
+    bool quitting_ = false; // set by "Quit Clepsy": close for real instead of hiding to the tray
 };
 
 } // namespace winrt::Clepsy::implementation

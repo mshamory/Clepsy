@@ -105,6 +105,7 @@ std::optional<StateDto> Load() {
         s.settings.stopwatchFollowsPlayback = GetBool(o, L"stopwatchFollowsPlayback", false);
         s.settings.defaultSound = GetStr(o, L"defaultSound", L"Alarm");
         s.settings.defaultSnoozeMinutes = static_cast<int>(GetInt(o, L"defaultSnoozeMinutes", 10));
+        s.settings.closeToTray = GetBool(o, L"closeToTray", true);
     }
     return s;
 }
@@ -162,6 +163,7 @@ void Save(StateDto const& s) {
     settings.SetNamedValue(L"stopwatchFollowsPlayback", Bool(s.settings.stopwatchFollowsPlayback));
     settings.SetNamedValue(L"defaultSound", Str(s.settings.defaultSound));
     settings.SetNamedValue(L"defaultSnoozeMinutes", Num(s.settings.defaultSnoozeMinutes));
+    settings.SetNamedValue(L"closeToTray", Bool(s.settings.closeToTray));
     root.SetNamedValue(L"settings", settings);
 
     const std::string utf8 = winrt::to_string(root.Stringify());

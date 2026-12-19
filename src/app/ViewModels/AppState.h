@@ -3,6 +3,7 @@
 #include "AppState.g.h"
 #include "Observable.h"
 #include "core/TimerEngine.h"
+#include "Services/Taskbar.h"
 
 #include "AlarmVm.h"
 #include "MediaService.h"
@@ -16,6 +17,7 @@
 
 namespace clepsy {
 class MediaSession;
+class TrayIcon;
 }
 
 namespace winrt::Clepsy::implementation {
@@ -75,8 +77,13 @@ struct AppState : AppStateT<AppState>, clepsy::ui::Observable<AppState> {
     // Called by the view models whenever something worth saving or summarizing changes.
     void OnItemChanged();
     void SaveNow();
+    // Removes the notification-area icon and taskbar progress when Clepsy exits.
+    void Shutdown();
 
     std::function<void()> ThemeChanged;
+    // From the notification-area icon: show the main window, or quit for real.
+    std::function<void()> OpenRequested;
+    std::function<void()> QuitRequested;
 
 private:
     struct Alert {
@@ -92,6 +99,8 @@ private:
     void RefreshRunning();
     void UpdateSummaries(clepsy::Instant now);
     void UpdateMediaSession(clepsy::Instant now, bool force);
+    void UpdateShell(clepsy::Instant now);
+    std::vector<std::pair<std::wstring, std::function<void()>>> TrayTimerItems();
     void OnMediaButton(int button);
     fire_and_forget PauseForAlarmAsync();
     fire_and_forget ResumeAfterAlarmAsync();
@@ -115,6 +124,9 @@ private:
     Microsoft::UI::Dispatching::DispatcherQueueTimer clock_{nullptr};
     HWND hwnd_ = nullptr;
     std::unique_ptr<clepsy::MediaSession> smtc_;
+    std::unique_ptr<clepsy::TrayIcon> tray_;
+    clepsy::TaskbarProgress taskbar_;
+    std::wstring nextAlarmText_;
     clepsy::TimerId smtcTarget_ = 0;
     long long lastSecond_ = -1;
     std::vector<Clepsy::MediaSessionVm> pausedForAlarm_;

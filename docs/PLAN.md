@@ -2,7 +2,7 @@
 
 > *Clepsydra* (κλεψύδρα): the ancient Greek water clock, which measured fixed intervals for speeches in court. Clepsy measures yours.
 
-Clepsy is a small, fast, native Windows 11 app for **alarms, countdowns and stopwatches**. You can run as many as you like at once. It plugs into the **system media controls**, so the timer you care about appears in the Windows media flyout, and your keyboard media keys or headset buttons can control it.
+Clepsy is a small, fast, native Windows 10 and 11 app for **alarms, countdowns and stopwatches**. You can run as many as you like at once. It plugs into the **system media controls**, so the timer you care about appears in the Windows media flyout, and your keyboard media keys or headset buttons can control it.
 
 ## 1. Goals
 
@@ -120,7 +120,8 @@ Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows
 ### 3.6 UI
 - **Main window:** a card per timer (label, big digits, progress ring, quick actions), in three filterable tabs (All / Alarms / Timers) and a `+` button. Drag to reorder.
 - **Quick-add bar** with natural-language input: `25m`, `1h30 laundry`, `at 7:15 weekdays wake up`, `sw` (stopwatch). The parser lives in core and is unit-tested.
-- **Tray icon:** a tooltip with the next deadline, plus a context menu listing active timers with start/pause. Closing the window minimises to the tray if anything is active.
+- **Tray icon:** a tooltip with the primary timer and the next alarm, plus a context menu to open Clepsy, pause/resume or dismiss active timers, and quit. Closing the window keeps Clepsy running in the notification area (Settings › Background, on by default). *Implemented in M2* (`Services/TrayIcon`).
+- **Taskbar progress:** the taskbar button shows the primary countdown's progress, red while anything rings (`Services/Taskbar`, `ITaskbarList3`).
 - **Mini mode:** an always-on-top compact pill showing the focused timer (with `DWMWA_WINDOW_CORNER_PREFERENCE` rounded corners).
 - **Implemented (M2):** the WinUI 3 port of the design: navigation (Overview, Timers, Alarms, Stopwatch, Now playing, Settings), Mica, custom title bar with search, timer cards with progress rings, alarm rows with day chips, stopwatch laps, now-playing player and sessions list, sleep timer, compact-overlay windows, add/edit dialogs, theme setting. Pages live flat in `src/app` (`*.xaml` + code-behind, runtime classes in `Views.idl`); view models in `src/app/ViewModels`.
 - Accessibility: UI Automation provider for cards (name, value, toggle pattern), high-contrast theme, full keyboard navigation, screen-reader announcements on ring.
@@ -155,7 +156,7 @@ Clepsy/
 |---|---|---|
 | M0 | Skeleton *(done)* | MSVC build. Core engine plus tests. D2D window lists demo timers. SMTC shows the selected timer, and media keys toggle and cycle it. |
 | M1 | Core complete | Catch2. Quick-add parser. Countdown +/- adjust. Repeating-alarm edge cases (DST, TZ change, PC asleep across the fire time). JSON store round-trip. |
-| **M2** | **Real UI** *(in progress)* | Done: WinUI 3 port of the design (all pages, dialogs, Mica, theming, compact overlay, JSON persistence, in-app alarm sound). Left: tray icon, taskbar progress. |
+| M2 | Real UI *(done)* | WinUI 3 port of the design (all pages, dialogs, Mica with acrylic fallback, theming, compact overlay, JSON persistence, in-app alarm sound), tray icon with close-to-tray, taskbar progress, Windows 10 support. |
 | M3 | Scheduling & power | Waitable-timer scheduler, wake-from-sleep, `WM_TIMECHANGE`/resume handling, zero-wakeup idle verified with `powercfg /energy` / WPA. |
 | M4 | Notifications & sound | XAudio2 alarm playback with ramp. Toasts with actions (COM activator). Scheduled toasts when closed. Start-menu shortcut/AUMID. |
 | M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
@@ -163,5 +164,5 @@ Clepsy/
 
 ## 6. Open questions
 - License (MIT vs. Apache-2.0) and whether to publish to the Microsoft Store.
-- Minimum OS: Windows 11 only (simplifies Mica/rounded corners) or also Windows 10 22H2?
+- ~~Minimum OS~~: decided, Windows 10 (2004, build 19041) and Windows 11. Windows 11-only features need fallbacks: Mica falls back to acrylic, Segoe Fluent Icons to Segoe MDL2 Assets (every glyph Clepsy uses exists in both), Segoe UI Variable to Segoe UI. The C++ runtime is linked statically, so the release zip needs no VC++ Redistributable.
 - Bundled alarm sounds: commission or source CC0 sounds.

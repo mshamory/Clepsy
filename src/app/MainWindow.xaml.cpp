@@ -69,10 +69,27 @@ void MainWindow::InitializeComponent() {
     Root().ActualThemeChanged([this](auto&&, auto&&) { UpdateCaptionButtonColors(); });
     AppTitleBar().Loaded([this](auto&&, auto&&) { UpdateTitleBarRegions(); });
     AppTitleBar().SizeChanged([this](auto&&, auto&&) { UpdateTitleBarRegions(); });
+    // Closing hides the window while "keep running in the notification area" is on, so
+    // timers and alarms keep ringing; the tray icon brings it back or quits.
+    AppWindow().Closing([this](auto&&, Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args) {
+        if (quitting_ || !clepsy::ui::State().Settings().CloseToTray()) return;
+        args.Cancel(true);
+        clepsy::ui::State().SaveNow();
+        // Hiding inside the Closing handler is ignored; do it once the close is cancelled.
+        DispatcherQueue().TryEnqueue([weak = get_weak()] {
+            if (auto self = weak.get()) self->AppWindow().Hide();
+        });
+    });
     Closed([](auto&&, auto&&) {
         clepsy::ui::State().SaveNow();
+        clepsy::ui::State().Shutdown();
         clepsy::shell::CloseOverlays();
     });
+    state.OpenRequested = [this] { BringToFront(); };
+    state.QuitRequested = [this] {
+        quitting_ = true;
+        Close();
+    };
 
     clepsy::dialogs::SetHost(Root());
     state.AttachWindow(hwnd);
@@ -95,6 +112,7 @@ void MainWindow::Navigate(hstring const& page) {
 }
 
 void MainWindow::BringToFront() {
+    if (!AppWindow().IsVisible()) AppWindow().Show();
     if (auto presenter = AppWindow().Presenter().try_as<OverlappedPresenter>();
         presenter && presenter.State() == OverlappedPresenterState::Minimized)
         presenter.Restore();
