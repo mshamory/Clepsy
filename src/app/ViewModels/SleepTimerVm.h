@@ -23,6 +23,11 @@ struct SleepTimerVm : SleepTimerVmT<SleepTimerVm>, clepsy::ui::Observable<SleepT
     void Choose(int minutes);
     void StartOrCancel();
     void Tick(clepsy::SteadyClock::time_point now);
+    std::optional<clepsy::SteadyClock::time_point> EndsAt() const { return endsAt_; }
+    // Move the end time (when the steady clock missed time asleep).
+    void Shift(clepsy::Duration delta) {
+        if (endsAt_) *endsAt_ += delta;
+    }
 
 private:
     void Stop();

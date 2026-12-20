@@ -8,6 +8,18 @@ using std::chrono::duration_cast;
 
 TimerEngine::TimerEngine(const std::chrono::time_zone* tz) : tz_(tz) {}
 
+void TimerEngine::setTimeZone(const std::chrono::time_zone* tz, Instant now) {
+    if (!tz || tz == tz_) return;
+    tz_ = tz;
+    rescheduleAlarms(now);
+}
+
+void TimerEngine::rescheduleAlarms(Instant now) {
+    for (Timer& t : timers_)
+        if (t.kind == TimerKind::Alarm && t.state == TimerState::Running && !t.snoozed)
+            t.nextFire = next_occurrence(t.alarm, now.wall, tz_);
+}
+
 TimerId TimerEngine::add(Timer t) {
     t.id = nextId_++;
     timers_.push_back(std::move(t));
@@ -56,6 +68,7 @@ void TimerEngine::start(TimerId id, Instant now) {
     if (!t || t->state == TimerState::Running || t->state == TimerState::Ringing) return;
     if (t->kind == TimerKind::Alarm) {
         t->nextFire = next_occurrence(t->alarm, now.wall, tz_);
+        t->snoozed = false;
     } else {
         if (t->kind == TimerKind::Countdown && t->clock.elapsed(now.steady) >= t->duration)
             t->clock.reset(); // restarting a finished countdown starts over
@@ -69,6 +82,7 @@ void TimerEngine::pause(TimerId id, Instant now) {
     if (!t || t->state != TimerState::Running) return;
     if (t->kind == TimerKind::Alarm) {
         t->nextFire.reset();
+        t->snoozed = false;
         t->state = TimerState::Idle;
     } else {
         t->clock.pause(now.steady);
@@ -92,6 +106,7 @@ void TimerEngine::reset(TimerId id) {
     t->clock.reset();
     t->laps.clear();
     t->nextFire.reset();
+    t->snoozed = false;
     t->state = TimerState::Idle;
 }
 
@@ -125,12 +140,16 @@ void TimerEngine::updateAlarm(TimerId id, AlarmSpec spec, Instant now) {
     Timer* t = find(id);
     if (!t || t->kind != TimerKind::Alarm) return;
     t->alarm = spec;
-    if (t->state == TimerState::Running) t->nextFire = next_occurrence(spec, now.wall, tz_);
+    if (t->state == TimerState::Running) {
+        t->nextFire = next_occurrence(spec, now.wall, tz_);
+        t->snoozed = false;
+    }
 }
 
 void TimerEngine::dismiss(TimerId id, Instant now) {
     Timer* t = find(id);
     if (!t || t->state != TimerState::Ringing) return;
+    t->snoozed = false;
     if (t->kind == TimerKind::Alarm && t->alarm.weekdays != 0) {
         t->nextFire = next_occurrence(t->alarm, now.wall, tz_);
         t->state = TimerState::Running;
@@ -146,6 +165,7 @@ void TimerEngine::snooze(TimerId id, Instant now) {
     if (!t || t->state != TimerState::Ringing) return;
     if (t->kind == TimerKind::Alarm) {
         t->nextFire = now.wall + t->alarm.snooze;
+        t->snoozed = true;
         t->state = TimerState::Running;
     } else {
         // Countdown snooze: extend by the snooze length from now.
@@ -178,8 +198,19 @@ std::vector<TimerEvent> TimerEngine::tick(Instant now) {
             t.state = TimerState::Ringing;
             events.push_back({TimerEvent::Type::CountdownFinished, t.id});
         } else if (t.kind == TimerKind::Alarm && t.nextFire && *t.nextFire <= now.wall) {
-            t.state = TimerState::Ringing;
-            events.push_back({TimerEvent::Type::AlarmTriggered, t.id});
+            if (now.wall - *t.nextFire > kMissedAlarmGrace) {
+                t.snoozed = false;
+                if (t.alarm.weekdays != 0) {
+                    t.nextFire = next_occurrence(t.alarm, now.wall, tz_);
+                } else {
+                    t.nextFire.reset();
+                    t.state = TimerState::Idle;
+                }
+                events.push_back({TimerEvent::Type::AlarmMissed, t.id});
+            } else {
+                t.state = TimerState::Ringing;
+                events.push_back({TimerEvent::Type::AlarmTriggered, t.id});
+            }
         }
     }
     return events;
@@ -192,6 +223,14 @@ std::optional<Duration> TimerEngine::timeUntilNextDeadline(Instant now) const {
         const Duration d = displayValue(t, now);
         if (!best || d < *best) best = d;
     }
+    return best;
+}
+
+std::optional<WallTime> TimerEngine::nextAlarmFire() const {
+    std::optional<WallTime> best;
+    for (const Timer& t : timers_)
+        if (t.kind == TimerKind::Alarm && t.state == TimerState::Running && t.nextFire && (!best || *t.nextFire < *best))
+            best = t.nextFire;
     return best;
 }
 

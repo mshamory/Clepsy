@@ -62,6 +62,7 @@ struct Timer {
     std::vector<Duration> laps;     // stopwatch lap split times (cumulative)
     AlarmSpec alarm;                // alarm
     std::optional<WallTime> nextFire; // alarm: armed fire time (incl. snooze)
+    bool snoozed = false;             // alarm: nextFire is a snooze, not the schedule
 };
 
 } // namespace clepsy

@@ -109,6 +109,9 @@ LRESULT CALLBACK TrayIcon::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
                 if (self->Activated) self->Activated();
                 return 0;
             case WM_CONTEXTMENU: self->ShowMenu({GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam)}); return 0;
+            case WM_MOUSEMOVE:
+                if (self->Hovered) self->Hovered();
+                return 0;
             }
             return 0;
         }

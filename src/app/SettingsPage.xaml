@@ -92,6 +92,28 @@
                         OnContent="" />
                 </Grid>
             </Border>
+            <Border Padding="16" Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Wake this PC for alarms" />
+                        <TextBlock
+                            Style="{StaticResource SecondaryCaptionStyle}"
+                            Text="An alarm wakes the PC from sleep while Clepsy is running, if wake timers are allowed in Power Options. Alarms missed by more than 15 minutes, while the PC slept, don't ring."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        IsOn="{x:Bind State.Settings.WakeForAlarms, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+            </Border>
 
             <TextBlock
                 Margin="0,20,0,4"

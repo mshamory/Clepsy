@@ -6,10 +6,12 @@
 
 #include "MediaSessionVm.h"
 #include "Services/Fmt.h"
+#include "Services/Scheduler.h"
 #include "Services/MediaSession.h"
 #include "Services/Sounds.h"
 #include "Services/Storage.h"
 #include "Services/TrayIcon.h"
+#include "Shell.h"
 
 using namespace std::chrono;
 using namespace std::chrono_literals;
@@ -69,8 +71,10 @@ void AppState::Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui)
     settings_->Changed = [this](std::wstring_view name) {
         dirty_ = true;
         if (name == L"Theme" && ThemeChanged) ThemeChanged();
+        if (name == L"WakeForAlarms") Reschedule(clepsy::Instant::now());
     };
     media_->PlayingChanged = [this](Clepsy::MediaSessionVm const& session) {
+        Reschedule(clepsy::Instant::now()); // a playing session's position moves on screen
         if (!settings_->StopwatchFollowsPlayback() || session != media_->Focused() || !selectedStopwatch_) return;
         auto* sw = get_self<StopwatchVm>(selectedStopwatch_);
         if (session.IsPlaying()) sw->Start();
@@ -83,10 +87,11 @@ void AppState::Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui)
     UpdateSummaries(now);
     RefreshAlert();
 
-    clock_ = ui.CreateTimer();
-    clock_.Interval(40ms);
-    clock_.Tick([this](auto&&, auto&&) { Tick(); });
-    clock_.Start();
+    // No polling: the scheduler wakes Tick() for the next deadline or visible change.
+    scheduler_ = std::make_unique<clepsy::Scheduler>([this] { Tick(); },
+                                                     [this](clepsy::Scheduler::Change c) { OnSystemChange(static_cast<int>(c)); });
+    engine_.setTimeZone(clepsy::Scheduler::LocalZone(), now);
+    Tick();
 }
 
 void AppState::AttachWindow(HWND hwnd) {
@@ -100,6 +105,7 @@ void AppState::AttachWindow(HWND hwnd) {
     tray_->Activated = [this] {
         if (OpenRequested) OpenRequested();
     };
+    tray_->Hovered = [this] { UpdateShell(clepsy::Instant::now()); };
     tray_->BuildMenu = [this] {
         std::vector<clepsy::TrayIcon::MenuItem> items;
         items.push_back({L"Open Clepsy", [this] { if (OpenRequested) OpenRequested(); }, true});
@@ -143,6 +149,7 @@ void AppState::Load() {
     settings_->DefaultSound(hstring{st.defaultSound});
     settings_->DefaultSnoozeMinutes(st.defaultSnoozeMinutes);
     settings_->CloseToTray(st.closeToTray);
+    settings_->WakeForAlarms(st.wakeForAlarms);
 
     for (auto const& t : s.timers) {
         const auto id = engine_.addCountdown(t.name, clepsy::Duration{t.durationMs});
@@ -250,7 +257,7 @@ void AppState::SaveNow() {
     s.settings = {std::wstring{settings_->Theme()},        settings_->PauseMediaOnTimerEnd(),
                   settings_->PauseMediaDuringAlarm(),     settings_->StopwatchFollowsPlayback(),
                   std::wstring{settings_->DefaultSound()}, settings_->DefaultSnoozeMinutes(),
-                  settings_->CloseToTray()};
+                  settings_->CloseToTray(),                settings_->WakeForAlarms()};
     clepsy::storage::Save(s);
     dirty_ = false;
     lastSave_ = now.steady;
@@ -345,7 +352,14 @@ AlarmVm* AppState::FindAlarm(clepsy::TimerId id) const {
 
 void AppState::OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clepsy::Instant now) {
     if (events.empty()) return;
+    bool rang = false;
     for (auto const& ev : events) {
+        if (ev.type == clepsy::TimerEvent::Type::AlarmMissed) {
+            // Came due long ago (the PC slept through it): re-armed or turned off, not rung.
+            if (auto* a = FindAlarm(ev.id)) a->Refresh(now);
+            continue;
+        }
+        rang = true;
         if (ev.type == clepsy::TimerEvent::Type::CountdownFinished) {
             if (auto* t = FindTimer(ev.id)) t->MarkDone(now.wall);
             if (settings_->PauseMediaOnTimerEnd()) PauseAllMedia();
@@ -355,7 +369,7 @@ void AppState::OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clep
         if (auto* a = FindAlarm(ev.id)) a->Refresh(now);
         if (auto* t = FindTimer(ev.id)) t->Refresh(now);
     }
-    if (hwnd_) {
+    if (rang && hwnd_) {
         FLASHWINFO fi{sizeof(fi), hwnd_, FLASHW_ALL | FLASHW_TIMERNOFG, 0, 0};
         FlashWindowEx(&fi);
     }
@@ -482,6 +496,98 @@ void AppState::Tick() {
         UpdateShell(now);
     }
     if (dirty_ && now.steady - lastSave_ >= 2s) SaveNow();
+    lastTickSteady_ = now.steady;
+    lastTickWall_ = std::chrono::system_clock::now();
+    Reschedule(now);
+}
+
+void AppState::Wake() {
+    if (!initialized_ || !scheduler_) return;
+    lastSecond_ = -1; // refresh the once-a-second texts too
+    Tick();
+}
+
+bool AppState::Visible() const {
+    return (hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) || clepsy::shell::OverlaysOpen();
+}
+
+// Arms the scheduler for the next moment anything happens or visibly changes.
+// When nothing is running and no window is on screen, that is the next alarm
+// (or a pending save), so an idle Clepsy doesn't wake the CPU at all.
+void AppState::Reschedule(clepsy::Instant now) {
+    if (!scheduler_) return;
+    std::optional<clepsy::Duration> next;
+    auto within = [&](clepsy::Duration d) {
+        d = std::max(d, clepsy::Duration{1});
+        if (!next || d < *next) next = d;
+    };
+    // Countdown digits change as whole seconds of time left pass; stopwatch digits as whole seconds elapsed.
+    auto digitChange = [](clepsy::Duration value, bool countingDown) {
+        const long long ms = value.count() % 1000;
+        return clepsy::Duration{countingDown ? (ms == 0 ? 1000 : ms) : 1000 - ms} + 1ms;
+    };
+
+    // Deadlines: a countdown or alarm rings, the sleep timer ends, a save is due.
+    if (auto d = engine_.timeUntilNextDeadline(now)) within(*d + 1ms);
+    if (auto end = sleep_->EndsAt()) within(duration_cast<clepsy::Duration>(*end - now.steady) + 1ms);
+    if (dirty_) within(duration_cast<clepsy::Duration>(lastSave_ + 2s - now.steady));
+
+    if (Visible()) {
+        within(1s); // clocks, "ended 2 min ago", time until alarms, the sleep timer
+        for (auto const& t : engine_.timers()) {
+            if (t.state != clepsy::TimerState::Running) continue;
+            if (t.kind == clepsy::TimerKind::Stopwatch) within(40ms); // hundredths
+            if (t.kind == clepsy::TimerKind::Countdown) {
+                // The progress ring moves about 1/500 of the way round per step.
+                within(std::clamp(duration_cast<clepsy::Duration>(t.duration / 500), clepsy::Duration{40},
+                                  clepsy::Duration{1000}));
+                within(digitChange(engine_.displayValue(t, now), true));
+            }
+        }
+        for (auto const& s : media_->Sessions())
+            if (s.IsPlaying() && get_self<MediaSessionVm>(s)->HasTimeline()) within(250ms);
+    } else if (hwnd_ && IsIconic(hwnd_)) {
+        // Minimised: only the taskbar button's progress bar moves. (Hidden, there is
+        // no button; the media flyout moves its own bar and the tray tooltip is
+        // refreshed when the pointer rests on the icon.)
+        if (auto id = engine_.primary(now)) {
+            const clepsy::Timer* t = engine_.find(*id);
+            if (t && t->state == clepsy::TimerState::Running && t->kind == clepsy::TimerKind::Countdown)
+                within(std::max(duration_cast<clepsy::Duration>(t->duration / 200), clepsy::Duration{1000}));
+        }
+    }
+
+    scheduler_->WakeIn(next, next && *next >= 1s ? 50ms : 0ms);
+    scheduler_->WakeAt(engine_.nextAlarmFire(), settings_->WakeForAlarms());
+    scheduler_->KeepAwake(alert_.has_value());
+}
+
+void AppState::OnSystemChange(int change) {
+    using Change = clepsy::Scheduler::Change;
+    const auto now = clepsy::Instant::now();
+    const auto wallNow = std::chrono::system_clock::now();
+
+    if (static_cast<Change>(change) == Change::Resume && lastTickWall_ != std::chrono::system_clock::time_point{}) {
+        // Countdowns and stopwatches run on the steady clock, which counts time
+        // asleep on current Windows. If it didn't, catch them up.
+        const auto slept = duration_cast<clepsy::Duration>((wallNow - lastTickWall_) - (now.steady - lastTickSteady_));
+        if (slept > 2s) {
+            for (auto const& t : engine_.timers())
+                if (t.state == clepsy::TimerState::Running && t.kind != clepsy::TimerKind::Alarm)
+                    if (clepsy::Timer* m = engine_.find(t.id)) m->clock.restore(m->clock.elapsed(now.steady) + slept, true, now.steady);
+            sleep_->Shift(-slept);
+        }
+    }
+
+    // First ring (or mark as missed) whatever the jump or the sleep went past...
+    OnTimerEvents(engine_.tick(now), now);
+    // ...then move the remaining alarms to the new clock or time zone.
+    if (static_cast<Change>(change) == Change::TimeZone) engine_.setTimeZone(clepsy::Scheduler::LocalZone(), now);
+    else if (static_cast<Change>(change) == Change::Clock) engine_.rescheduleAlarms(now);
+
+    for (auto const& a : alarms_) get_self<AlarmVm>(a)->Refresh(now);
+    OnItemChanged();
+    Wake();
 }
 
 void AppState::OnItemChanged() {
@@ -492,6 +598,7 @@ void AppState::OnItemChanged() {
     UpdateSummaries(now);
     UpdateMediaSession(now, true);
     UpdateShell(now);
+    Reschedule(now);
 }
 
 void AppState::RefreshRunning() {
@@ -603,13 +710,21 @@ void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
     const clepsy::Duration v = engine_.displayValue(*t, now);
     switch (t->kind) {
     case clepsy::TimerKind::Countdown:
-        s.subtitle = t->state == clepsy::TimerState::Ringing ? L"Time's up" : clepsy::fmt::Countdown(v, false) + L" left";
+        // Text that doesn't change every second: the flyout's own progress bar counts down.
+        if (t->state == clepsy::TimerState::Ringing) s.subtitle = L"Time's up";
+        else if (t->state == clepsy::TimerState::Running) {
+            const auto ends = now.wall + duration_cast<seconds>(v + 999ms);
+            const auto [h, m] = clepsy::fmt::LocalHourMinute(ends);
+            s.subtitle = L"Ends at " + clepsy::fmt::ClockText(h, m);
+        } else s.subtitle = L"Paused \u00b7 " + clepsy::fmt::Countdown(v, false) + L" left";
         s.length = t->duration;
         s.position = t->duration - v;
         break;
     case clepsy::TimerKind::Stopwatch:
-        s.subtitle = clepsy::fmt::Stopwatch(v).first;
+        s.subtitle = t->state == clepsy::TimerState::Running ? std::wstring{L"Stopwatch"}
+                                                             : L"Paused \u00b7 " + clepsy::fmt::Stopwatch(v).first;
         s.position = v;
+        s.length = duration_cast<clepsy::Duration>(ceil<hours>(v + 1s)); // a bar that fills each hour
         break;
     case clepsy::TimerKind::Alarm: s.subtitle = L"Ringing"; break;
     }
@@ -655,6 +770,7 @@ std::wstring MenuText(std::wstring text) {
 } // namespace
 
 void AppState::Shutdown() {
+    scheduler_.reset();
     tray_.reset();
     taskbar_.Show(clepsy::TaskbarProgress::State::None, 0);
 }

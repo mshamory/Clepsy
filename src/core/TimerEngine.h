@@ -9,7 +9,10 @@
 namespace clepsy {
 
 struct TimerEvent {
-    enum class Type { CountdownFinished, AlarmTriggered };
+    // AlarmMissed: the alarm came due more than TimerEngine::kMissedAlarmGrace ago
+    // (the PC was asleep or the clock jumped). It is not rung: a repeating alarm
+    // is armed for its next occurrence, a one-time alarm is turned off.
+    enum class Type { CountdownFinished, AlarmTriggered, AlarmMissed };
     Type type;
     TimerId id;
 };
@@ -19,7 +22,17 @@ struct TimerEvent {
 // deadline arrives (see nextDeadline) and on each repaint.
 class TimerEngine {
 public:
+    // An alarm found more than this far past its time no longer rings.
+    static constexpr Duration kMissedAlarmGrace = std::chrono::minutes{15};
+
     explicit TimerEngine(const std::chrono::time_zone* tz = std::chrono::current_zone());
+
+    // The local time zone changed: armed alarms move to the new local time.
+    void setTimeZone(const std::chrono::time_zone* tz, Instant now);
+    // The wall clock was set: re-derive armed alarms' fire times from `now`.
+    // Call after tick(now), so alarms the jump went past ring (or are missed)
+    // instead of being skipped. Snoozes keep their instant.
+    void rescheduleAlarms(Instant now);
 
     TimerId addCountdown(std::wstring label, Duration duration);
     TimerId addStopwatch(std::wstring label);
@@ -57,6 +70,8 @@ public:
     // Earliest instant something will start ringing, for scheduling a
     // waitable timer instead of polling.
     [[nodiscard]] std::optional<Duration> timeUntilNextDeadline(Instant now) const;
+    // Earliest wall-clock instant an armed alarm fires, for a wake timer.
+    [[nodiscard]] std::optional<WallTime> nextAlarmFire() const;
 
     // The timer most worth surfacing in the system media flyout: the running
     // countdown closest to done, else a ringing timer, else a running

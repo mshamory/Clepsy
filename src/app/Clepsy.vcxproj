@@ -95,7 +95,7 @@
       <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Link>
-      <AdditionalDependencies>winmm.lib;shell32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>winmm.lib;shell32.lib;user32.lib;icu.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -178,6 +178,7 @@
     <ClInclude Include="Services\MediaSession.h" />
     <ClInclude Include="Services\Sounds.h" />
     <ClInclude Include="Services\Storage.h" />
+    <ClInclude Include="Services\Scheduler.h" />
     <ClInclude Include="Services\Taskbar.h" />
     <ClInclude Include="Services\TrayIcon.h" />
   </ItemGroup>
@@ -215,6 +216,7 @@
     <ClCompile Include="Services\MediaSession.cpp" />
     <ClCompile Include="Services\Sounds.cpp" />
     <ClCompile Include="Services\Storage.cpp" />
+    <ClCompile Include="Services\Scheduler.cpp" />
     <ClCompile Include="Services\Taskbar.cpp" />
     <ClCompile Include="Services\TrayIcon.cpp" />
     <!-- Shared timer engine (also built by tests/CoreTests.vcxproj); no precompiled header. -->

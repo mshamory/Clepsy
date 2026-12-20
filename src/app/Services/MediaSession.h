@@ -31,7 +31,7 @@ public:
 
     struct Snapshot {
         std::wstring title;    // timer label
-        std::wstring subtitle; // e.g. "03:12 left"
+        std::wstring subtitle; // e.g. "Ends at 10:58 PM"
         bool running = false;
         Duration position{};   // elapsed
         Duration length{};     // total (countdown) or zero (stopwatch)
@@ -44,6 +44,10 @@ private:
     winrt::Windows::Media::SystemMediaTransportControls smtc_{nullptr};
     winrt::event_token buttonToken_{};
     bool shown_ = false;
+    // What the flyout already shows, so unchanged parts aren't pushed again: every
+    // update goes to the media service and on to every app watching media sessions.
+    Snapshot last_{};
+    SteadyClock::time_point timelineAt_{};
 };
 
 } // namespace clepsy

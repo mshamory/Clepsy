@@ -80,6 +80,12 @@ void MainWindow::InitializeComponent() {
             if (auto self = weak.get()) self->AppWindow().Hide();
         });
     });
+    // Clepsy updates the screen only while it's on screen: catch up and change pace
+    // when the window is shown, hidden, minimised or restored.
+    AppWindow().Changed([](auto&&, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args) {
+        if (args.DidVisibilityChange() || args.DidPresenterChange() || args.DidSizeChange())
+            clepsy::ui::State().Wake();
+    });
     Closed([](auto&&, auto&&) {
         clepsy::ui::State().SaveNow();
         clepsy::ui::State().Shutdown();

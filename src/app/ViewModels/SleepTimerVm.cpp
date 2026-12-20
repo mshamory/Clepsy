@@ -18,6 +18,7 @@ void SleepTimerVm::Choose(int minutes) {
 void SleepTimerVm::StartOrCancel() {
     if (IsRunning()) {
         Stop();
+        clepsy::ui::State().Wake();
         return;
     }
     clepsy::Duration length;
@@ -35,6 +36,7 @@ void SleepTimerVm::StartOrCancel() {
     endsAt_ = clepsy::SteadyClock::now() + length;
     RaiseRunning();
     Tick(clepsy::SteadyClock::now());
+    clepsy::ui::State().Wake(); // schedule its end
 }
 
 void SleepTimerVm::Tick(clepsy::SteadyClock::time_point now) {

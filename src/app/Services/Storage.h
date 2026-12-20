@@ -43,6 +43,7 @@ struct SettingsDto {
     std::wstring defaultSound = L"Alarm";
     int defaultSnoozeMinutes = 10;
     bool closeToTray = true;
+    bool wakeForAlarms = false;
 };
 
 struct StateDto {

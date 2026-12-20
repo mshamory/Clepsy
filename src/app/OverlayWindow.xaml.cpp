@@ -5,6 +5,7 @@
 #endif
 
 #include "Shell.h"
+#include "ViewModels/AppState.h"
 #include "ViewModels/MediaSessionVm.h"
 
 using namespace winrt;
@@ -15,6 +16,10 @@ using namespace winrt::Microsoft::UI::Windowing;
 namespace {
 std::vector<winrt::Clepsy::OverlayWindow> g_open;
 }
+
+namespace clepsy::shell {
+bool OverlaysOpen() { return !g_open.empty(); }
+} // namespace clepsy::shell
 
 namespace winrt::Clepsy::implementation {
 
@@ -39,6 +44,7 @@ void OverlayWindow::InitializeComponent() {
     Root().RequestedTheme(clepsy::shell::MainTheme());
     Closed([this](auto&&, auto&&) {
         std::erase_if(g_open, [this](auto const& w) { return get_self<OverlayWindow>(w) == this; });
+        clepsy::ui::State().Wake();
     });
 }
 
@@ -86,6 +92,7 @@ void ShowFor(winrt::Windows::Foundation::IInspectable const& item,
     auto window = create();
     g_open.push_back(window);
     window.Activate();
+    clepsy::ui::State().Wake(); // keep its times moving
 }
 } // namespace
 

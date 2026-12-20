@@ -25,6 +25,8 @@ public:
     void SetTooltip(std::wstring const& text);
 
     std::function<void()> Activated;
+    // The pointer moved over the icon: a chance to refresh the tooltip before it shows.
+    std::function<void()> Hovered;
     std::function<std::vector<MenuItem>()> BuildMenu;
 
 private:

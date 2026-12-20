@@ -23,6 +23,8 @@ struct SettingsVm : SettingsVmT<SettingsVm>, clepsy::ui::Observable<SettingsVm> 
     // Closing the main window hides it; Clepsy keeps running in the notification area.
     bool CloseToTray() const { return closeToTray_; }
     void CloseToTray(bool v) { Update(closeToTray_, v, L"CloseToTray"); }
+    bool WakeForAlarms() const { return wakeForAlarms_; }
+    void WakeForAlarms(bool v) { Update(wakeForAlarms_, v, L"WakeForAlarms"); }
 
     // Called with the property name after any change (persistence, theme).
     std::function<void(std::wstring_view)> Changed;
@@ -40,6 +42,7 @@ private:
     hstring defaultSound_{L"Alarm"};
     int32_t defaultSnooze_ = 10;
     bool closeToTray_ = true;
+    bool wakeForAlarms_ = false;
 };
 
 } // namespace winrt::Clepsy::implementation

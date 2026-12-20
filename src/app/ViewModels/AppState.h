@@ -17,6 +17,7 @@
 
 namespace clepsy {
 class MediaSession;
+class Scheduler;
 class TrayIcon;
 }
 
@@ -79,6 +80,9 @@ struct AppState : AppStateT<AppState>, clepsy::ui::Observable<AppState> {
     void SaveNow();
     // Removes the notification-area icon and taskbar progress when Clepsy exits.
     void Shutdown();
+    // Something visible may have changed (a window was shown, minimised or hidden, an
+    // overlay opened or closed, a sleep timer started): update now and reschedule.
+    void Wake();
 
     std::function<void()> ThemeChanged;
     // From the notification-area icon: show the main window, or quit for real.
@@ -100,6 +104,9 @@ private:
     void UpdateSummaries(clepsy::Instant now);
     void UpdateMediaSession(clepsy::Instant now, bool force);
     void UpdateShell(clepsy::Instant now);
+    void Reschedule(clepsy::Instant now);
+    void OnSystemChange(int change);
+    bool Visible() const;
     std::vector<std::pair<std::wstring, std::function<void()>>> TrayTimerItems();
     void OnMediaButton(int button);
     fire_and_forget PauseForAlarmAsync();
@@ -121,7 +128,7 @@ private:
     hstring greeting_, summary_, timersSummary_, alarmsSummary_, stopwatchesSummary_;
     std::optional<Alert> alert_;
 
-    Microsoft::UI::Dispatching::DispatcherQueueTimer clock_{nullptr};
+    std::unique_ptr<clepsy::Scheduler> scheduler_;
     HWND hwnd_ = nullptr;
     std::unique_ptr<clepsy::MediaSession> smtc_;
     std::unique_ptr<clepsy::TrayIcon> tray_;
@@ -134,6 +141,9 @@ private:
     bool initialized_ = false;
     bool dirty_ = false;
     clepsy::SteadyClock::time_point lastSave_{};
+    // Both clocks at the last tick, to notice a steady clock that stood still during sleep.
+    clepsy::SteadyClock::time_point lastTickSteady_{};
+    std::chrono::system_clock::time_point lastTickWall_{};
 };
 
 } // namespace winrt::Clepsy::implementation

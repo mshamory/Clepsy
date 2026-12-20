@@ -111,6 +111,59 @@ TEST(alarm_snooze) {
     CHECK(e.tick(now + 10min).size() == 1);
 }
 
+TEST(alarm_missed_while_asleep_is_not_rung) {
+    TimerEngine e(utc());
+    auto now = t0(); // 08:00
+    auto once = e.addAlarm(L"once", {.hour = 9, .minute = 0});
+    auto daily = e.addAlarm(L"daily", {.hour = 9, .minute = 0, .weekdays = 0x7f});
+    e.start(once, now);
+    e.start(daily, now);
+    CHECK(e.nextAlarmFire() == sys_days{2026y / December / 17} + 9h);
+
+    // Woke at 09:40: both were missed, and neither rings.
+    auto ev = e.tick(now + 100min);
+    CHECK(ev.size() == 2 && ev[0].type == TimerEvent::Type::AlarmMissed && ev[1].type == TimerEvent::Type::AlarmMissed);
+    CHECK(e.find(once)->state == TimerState::Idle && !e.find(once)->nextFire);
+    CHECK(e.find(daily)->state == TimerState::Running);
+    CHECK(e.find(daily)->nextFire == sys_days{2026y / December / 18} + 9h);
+    CHECK(e.nextAlarmFire() == sys_days{2026y / December / 18} + 9h);
+
+    // Within the grace period it still rings.
+    TimerEngine late(utc());
+    auto id = late.addAlarm(L"late", {.hour = 9, .minute = 0});
+    late.start(id, now);
+    ev = late.tick(now + 70min);
+    CHECK(ev.size() == 1 && ev[0].type == TimerEvent::Type::AlarmTriggered);
+}
+
+TEST(clock_change_reschedules_alarms_but_not_snoozes) {
+    TimerEngine e(utc());
+    auto now = t0(); // Thu 08:00
+    auto daily = e.addAlarm(L"daily", {.hour = 9, .minute = 0, .weekdays = 0x7f});
+    auto snoozy = e.addAlarm(L"snoozy", {.hour = 8, .minute = 0, .snooze = 10min});
+    e.start(daily, now);
+    e.start(snoozy, Instant{now.steady - 1min, now.wall - 1min});
+    e.tick(now);
+    e.snooze(snoozy, now); // 08:10
+
+    // The clock is set back a day: the daily alarm is due on the "new" today.
+    Instant back{now.steady + 1s, now.wall - 24h};
+    CHECK(e.tick(back).empty());
+    e.rescheduleAlarms(back);
+    CHECK(e.find(daily)->nextFire == sys_days{2026y / December / 16} + 9h);
+    CHECK(e.find(snoozy)->nextFire == sys_days{2026y / December / 17} + 8h + 10min);
+}
+
+TEST(time_zone_change_moves_alarms_to_new_local_time) {
+    TimerEngine e(utc());
+    auto now = t0(); // 08:00 UTC = 03:00 in New York
+    auto id = e.addAlarm(L"nine", {.hour = 9, .minute = 0});
+    e.start(id, now);
+    CHECK(e.find(id)->nextFire == sys_days{2026y / December / 17} + 9h);
+    e.setTimeZone(locate_zone("America/New_York"), now);
+    CHECK(e.find(id)->nextFire == sys_days{2026y / December / 17} + 14h); // 09:00 EST
+}
+
 TEST(primary_prefers_ringing_then_shortest_countdown) {
     TimerEngine e(utc());
     auto now = t0();

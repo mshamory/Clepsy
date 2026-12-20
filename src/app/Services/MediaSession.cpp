@@ -51,27 +51,48 @@ MediaSession::~MediaSession() {
 
 void MediaSession::show(const Snapshot& s) {
     if (!smtc_) return;
-    smtc_.IsEnabled(true);
+    const bool fresh = !shown_;
+    if (fresh) smtc_.IsEnabled(true);
     shown_ = true;
-    smtc_.PlaybackStatus(s.running ? MediaPlaybackStatus::Playing : MediaPlaybackStatus::Paused);
+    if (fresh || s.running != last_.running)
+        smtc_.PlaybackStatus(s.running ? MediaPlaybackStatus::Playing : MediaPlaybackStatus::Paused);
 
-    auto updater = smtc_.DisplayUpdater();
-    updater.Type(MediaPlaybackType::Music);
-    auto music = updater.MusicProperties();
-    music.Title(s.title);
-    music.Artist(s.subtitle);
-    music.AlbumTitle(L"Clepsy");
-    updater.Update();
+    if (fresh || s.title != last_.title || s.subtitle != last_.subtitle) {
+        auto updater = smtc_.DisplayUpdater();
+        updater.Type(MediaPlaybackType::Music);
+        auto music = updater.MusicProperties();
+        music.Title(s.title);
+        music.Artist(s.subtitle);
+        music.AlbumTitle(L"Clepsy");
+        updater.Update();
+    }
 
-    using winrt::Windows::Foundation::TimeSpan;
-    SystemMediaTransportControlsTimelineProperties timeline;
-    const auto end = s.length.count() > 0 ? s.length : s.position;
-    timeline.StartTime(TimeSpan{0});
-    timeline.MinSeekTime(TimeSpan{0});
-    timeline.EndTime(std::chrono::duration_cast<TimeSpan>(end));
-    timeline.MaxSeekTime(std::chrono::duration_cast<TimeSpan>(end));
-    timeline.Position(std::chrono::duration_cast<TimeSpan>(s.position));
-    smtc_.UpdateTimelineProperties(timeline);
+    // While playing, the flyout moves the position on by itself: push the timeline
+    // only when it would otherwise be wrong (started, paused, length changed, a jump).
+    const auto now = SteadyClock::now();
+    bool timeline = fresh || s.running != last_.running || s.length != last_.length;
+    if (!timeline) {
+        const Duration expected =
+            last_.position + (s.running ? std::chrono::duration_cast<Duration>(now - timelineAt_) : Duration{0});
+        timeline = std::chrono::abs(s.position - expected) > std::chrono::milliseconds{1500};
+    }
+    if (timeline) {
+        using winrt::Windows::Foundation::TimeSpan;
+        SystemMediaTransportControlsTimelineProperties props;
+        const auto end = s.length.count() > 0 ? s.length : s.position;
+        props.StartTime(TimeSpan{0});
+        props.MinSeekTime(TimeSpan{0});
+        props.EndTime(std::chrono::duration_cast<TimeSpan>(end));
+        props.MaxSeekTime(std::chrono::duration_cast<TimeSpan>(end));
+        props.Position(std::chrono::duration_cast<TimeSpan>(s.position));
+        smtc_.UpdateTimelineProperties(props);
+        timelineAt_ = now;
+        last_.position = s.position;
+    }
+    last_.title = s.title;
+    last_.subtitle = s.subtitle;
+    last_.running = s.running;
+    last_.length = s.length;
 }
 
 void MediaSession::clear() {

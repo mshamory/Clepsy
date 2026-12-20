@@ -14,6 +14,8 @@ winrt::Microsoft::UI::Xaml::ElementTheme MainTheme();
 void ShowOverlay(winrt::Clepsy::TimerVm const& timer);
 void ShowOverlay(winrt::Clepsy::MediaSessionVm const& session);
 void CloseOverlays();
+// Whether a compact overlay is open (it shows live times, so Clepsy keeps updating them).
+bool OverlaysOpen();
 
 void OpenUri(wchar_t const* uri);
 
