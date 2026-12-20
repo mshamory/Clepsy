@@ -111,6 +111,18 @@ TEST(alarm_snooze) {
     CHECK(e.tick(now + 10min).size() == 1);
 }
 
+TEST(alarm_snooze_for_chosen_length) {
+    TimerEngine e(utc());
+    auto now = t0();
+    auto id = e.addAlarm(L"Wake", {.hour = 8, .minute = 1, .snooze = 9min});
+    e.start(id, now);
+    e.tick(now + 1min);
+    e.snooze(id, now + 1min, 30min);
+    CHECK(e.find(id)->snoozed);
+    CHECK(e.tick(now + 30min).empty());
+    CHECK(e.tick(now + 31min).size() == 1);
+}
+
 TEST(alarm_missed_while_asleep_is_not_rung) {
     TimerEngine e(utc());
     auto now = t0(); // 08:00

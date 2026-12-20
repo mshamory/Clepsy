@@ -8,6 +8,7 @@
 #include "Services/Fmt.h"
 #include "Services/Scheduler.h"
 #include "Services/MediaSession.h"
+#include "Services/Notifications.h"
 #include "Services/Sounds.h"
 #include "Services/Storage.h"
 #include "Services/TrayIcon.h"
@@ -106,6 +107,10 @@ void AppState::AttachWindow(HWND hwnd) {
         if (OpenRequested) OpenRequested();
     };
     tray_->Hovered = [this] { UpdateShell(clepsy::Instant::now()); };
+    notifications_ = std::make_unique<clepsy::Notifications>(
+        ui, [this](clepsy::TimerId id, clepsy::Notifications::Action a, int minutes) {
+            OnNotificationAction(id, static_cast<int>(a), minutes);
+        });
     tray_->BuildMenu = [this] {
         std::vector<clepsy::TrayIcon::MenuItem> items;
         items.push_back({L"Open Clepsy", [this] { if (OpenRequested) OpenRequested(); }, true});
@@ -378,6 +383,7 @@ void AppState::OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clep
 }
 
 void AppState::RefreshAlert() {
+    SyncNotifications();
     // Keep showing the current alert while it still rings; otherwise pick the
     // next ringing timer or alarm, if any.
     const clepsy::Timer* ringing = nullptr;
@@ -399,6 +405,7 @@ void AppState::RefreshAlert() {
             Raise(L"HasAlert");
             Raise(L"AlertTitle");
             Raise(L"AlertMessage");
+            Raise(L"AlertSnoozeText");
         }
         return;
     }
@@ -423,6 +430,7 @@ void AppState::RefreshAlert() {
         Raise(L"HasAlert");
         Raise(L"AlertTitle");
         Raise(L"AlertMessage");
+        Raise(L"AlertSnoozeText");
     }
 }
 
@@ -437,12 +445,101 @@ void AppState::DismissAlert() {
 void AppState::DismissAlarm(clepsy::TimerId id) {
     engine_.dismiss(id, clepsy::Instant::now());
     if (auto* a = FindAlarm(id)) a->Refresh(clepsy::Instant::now());
+    AfterAlarmSilenced();
+}
+
+void AppState::AfterAlarmSilenced() {
     const bool anyAlarmRinging = std::ranges::any_of(engine_.timers(), [](clepsy::Timer const& t) {
         return t.kind == clepsy::TimerKind::Alarm && t.state == clepsy::TimerState::Ringing;
     });
     if (!anyAlarmRinging) ResumeAfterAlarmAsync();
     RefreshAlert();
     OnItemChanged();
+}
+
+int AppState::SnoozeMinutesFor(clepsy::TimerId id) const {
+    if (auto* a = FindAlarm(id)) return a->SnoozeMinutes();
+    return settings_->DefaultSnoozeMinutes();
+}
+
+void AppState::Snooze(clepsy::TimerId id, int minutes) {
+    const clepsy::Timer* t = engine_.find(id);
+    if (!t || t->state != clepsy::TimerState::Ringing) return;
+    if (minutes <= 0) minutes = SnoozeMinutesFor(id);
+    if (auto* tv = FindTimer(id)) {
+        tv->Snooze(minutes);
+        RefreshAlert();
+        return;
+    }
+    const auto now = clepsy::Instant::now();
+    engine_.snooze(id, now, std::chrono::minutes{minutes});
+    if (auto* a = FindAlarm(id)) a->Refresh(now);
+    AfterAlarmSilenced();
+}
+
+void AppState::SnoozeAlert() {
+    if (alert_) Snooze(alert_->source);
+}
+
+void AppState::OnNotificationAction(clepsy::TimerId id, int action, int minutes) {
+    using Action = clepsy::Notifications::Action;
+    const clepsy::Timer* t = id ? engine_.find(id) : nullptr;
+    const bool ringing = t && t->state == clepsy::TimerState::Ringing;
+    switch (static_cast<Action>(action)) {
+    case Action::Snooze:
+        if (ringing) Snooze(id, minutes);
+        break;
+    case Action::Dismiss:
+        if (!ringing) break;
+        if (auto* tv = FindTimer(id)) tv->Reset();
+        else DismissAlarm(id);
+        RefreshAlert();
+        break;
+    case Action::Open:
+        if (OpenRequested) OpenRequested();
+        break;
+    }
+    SyncNotifications();
+}
+
+// A notification for each timer or alarm that rings, gone once it no longer does.
+// Timers found finished at startup (quiet) never rang, so they get none.
+void AppState::SyncNotifications() {
+    if (!notifications_ || !notifications_->available()) return;
+    std::set<clepsy::TimerId> ringing;
+    for (auto const& t : engine_.timers())
+        if (t.state == clepsy::TimerState::Ringing && !quiet_.contains(t.id)) ringing.insert(t.id);
+    for (auto id : std::set<clepsy::TimerId>{notifications_->Shown()})
+        if (!ringing.contains(id)) notifications_->Remove(id);
+    for (auto id : ringing) {
+        if (notifications_->Showing(id)) continue;
+        const clepsy::Timer* t = engine_.find(id);
+        std::wstring title, body;
+        if (t->kind == clepsy::TimerKind::Countdown) {
+            title = (t->label.empty() ? std::wstring{L"Timer"} : t->label) + L" is done";
+            body = L"Timer \u00b7 " + clepsy::fmt::Length(t->duration);
+        } else {
+            title = (t->label.empty() ? std::wstring{L"Alarm"} : t->label) + L" \u00b7 " +
+                    clepsy::fmt::ClockText(t->alarm.hour, t->alarm.minute);
+            body = L"Alarm";
+            // What Clepsy is pausing for it (still "playing" while the pause is on its way).
+            std::vector<std::wstring> apps;
+            if (settings_->PauseMediaDuringAlarm())
+                for (auto const& s : media_->Sessions()) {
+                    const bool paused = std::ranges::find(pausedForAlarm_, s) != pausedForAlarm_.end();
+                    const std::wstring app{s.AppName()};
+                    if ((s.IsPlaying() || paused) && !app.empty() && std::ranges::find(apps, app) == apps.end())
+                        apps.push_back(app);
+                }
+            if (!apps.empty()) {
+                std::wstring names;
+                for (size_t i = 0; i < apps.size(); ++i)
+                    names += (i == 0 ? L"" : i + 1 == apps.size() ? L" and " : L", ") + apps[i];
+                body += L"  \u00b7  " + names + L" paused, resumes when you dismiss";
+            }
+        }
+        notifications_->Show(id, title, body, SnoozeMinutesFor(id));
+    }
 }
 
 void AppState::ClearAlertFor(clepsy::TimerId id) {
@@ -598,6 +695,7 @@ void AppState::OnItemChanged() {
     UpdateSummaries(now);
     UpdateMediaSession(now, true);
     UpdateShell(now);
+    SyncNotifications();
     Reschedule(now);
 }
 
@@ -771,6 +869,7 @@ std::wstring MenuText(std::wstring text) {
 
 void AppState::Shutdown() {
     scheduler_.reset();
+    notifications_.reset();
     tray_.reset();
     taskbar_.Show(clepsy::TaskbarProgress::State::None, 0);
 }

@@ -112,8 +112,8 @@ Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows
 **Implementation sketch:** a `NowPlayingMonitor` class in `src/app` owns the session manager. It subscribes to the change events (raised on worker threads, then posted to the UI thread like the SMTC buttons) and keeps a `NowPlayingSnapshot { aumid, title, artist, position, end, rate, lastUpdated, status, thumbnail }`. Extrapolating the position is pure logic, so `media_position(snapshot, now)` lives in `src/core` and is unit-tested. The strip repaints once per second only while a session is playing, using the same scheduler as timers (no extra polling).
 
 ### 3.5 Notifications & sound
-- Desktop toasts through `ToastNotificationManager`. They need an AUMID: unpackaged builds create a Start-menu shortcut carrying `System.AppUserModel.ID = Clepsy.Clepsy` and a `ToastActivatorCLSID` (COM activator for button clicks). MSIX handles this automatically.
-- Toasts use `scenario="alarm"` with looping audio so they stay on screen until acted on. Actions: Dismiss, Snooze (with a minutes selection box), +1 min (for countdowns).
+- *Implemented* (`Services/Notifications`): a toast for every timer or alarm that rings, through `ToastNotificationManager` (the Windows App SDK's `AppNotificationManager` reports itself unsupported in a self-contained unpackaged app). Instead of a Start-menu shortcut, Clepsy registers `Clepsy.Clepsy` under `HKCU\Software\Classes\AppUserModelId` (name, icon, `CustomActivator`) and its COM activator under `HKCU\Software\Classes\CLSID`, then serves clicks with `CoRegisterClassObject` while running. The toast is removed when the item is dismissed or snoozed in the app, and all of them when Clepsy quits.
+- Toasts use `scenario="alarm"`, so they stay on screen until answered, and are silent (Clepsy plays the sound). They have a snooze-length selection (5, 10, 15, 30 minutes, 1 hour, plus the item's own length), Snooze and Dismiss; an alarm's text names the media it paused. Clicking the toast opens Clepsy. The in-app banner has Snooze too. *Still to do:* +1 min for countdowns, `reminder` for countdowns.
 - In-app: the ringing card pulses and the taskbar button flashes. The taskbar overlay icon and progress bar (`ITaskbarList3::SetProgressValue`) mirror the focused countdown.
 - Respect Focus Assist / Do Not Disturb (alarms use the `alarm` scenario, which breaks through by design; countdowns use `reminder`).
 
@@ -158,7 +158,7 @@ Clepsy/
 | M1 | Core complete | Catch2. Quick-add parser. Countdown +/- adjust. Repeating-alarm edge cases (DST, TZ change, PC asleep across the fire time). JSON store round-trip. |
 | M2 | Real UI *(done)* | WinUI 3 port of the design (all pages, dialogs, Mica with acrylic fallback, theming, compact overlay, JSON persistence, in-app alarm sound), tray icon with close-to-tray, taskbar progress, Windows 10 support. |
 | M3 | Scheduling & power *(done)* | Waitable-timer scheduler (no polling), wake-from-sleep setting, `WM_TIMECHANGE`/time-zone/resume handling with missed alarms, zero wakeups while hidden. Measured by context switches of Clepsy's threads: hidden 0 per second idle and 0.1 with a countdown running (before: a 40 ms timer, always). |
-| M4 | Notifications & sound | XAudio2 alarm playback with ramp. Toasts with actions (COM activator). Scheduled toasts when closed. Start-menu shortcut/AUMID. |
+| M4 | Notifications & sound *(in progress)* | Done: toasts with Snooze (length picker) and Dismiss through a COM activator, AUMID registered in HKCU. Left: XAudio2 alarm playback with ramp, scheduled toasts when closed. |
 | M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
 | M6 | Ship | MSIX packaging and signing, winget manifest, crash reporting via minidumps, accessibility pass. |
 

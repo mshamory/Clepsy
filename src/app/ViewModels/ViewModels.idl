@@ -149,5 +149,6 @@ namespace Clepsy
         Boolean HasAlert{ get; };
         String AlertTitle{ get; };
         String AlertMessage{ get; };
+        String AlertSnoozeText{ get; };
     }
 }

@@ -53,6 +53,8 @@ public:
     // Silence a ringing timer. Repeating alarms re-arm for their next occurrence.
     void dismiss(TimerId id, Instant now);
     void snooze(TimerId id, Instant now);
+    // Snooze for `length` instead of the timer's own snooze length.
+    void snooze(TimerId id, Instant now, std::chrono::minutes length);
 
     // Countdown: add `delta` to the time left. A ringing countdown restarts
     // with `delta` left. The duration grows only if needed to fit.

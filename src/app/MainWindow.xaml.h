@@ -15,6 +15,7 @@ struct MainWindow : MainWindowT<MainWindow> {
     void Nav_SelectionChanged(Microsoft::UI::Xaml::Controls::NavigationView const&,
                               Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const& args);
     void DismissAlert_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+    void SnoozeAlert_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
     void SearchBox_TextChanged(Microsoft::UI::Xaml::Controls::AutoSuggestBox const& sender,
                                Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs const& args);
     void SearchBox_SuggestionChosen(Microsoft::UI::Xaml::Controls::AutoSuggestBox const& sender,

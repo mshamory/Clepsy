@@ -17,6 +17,7 @@
 
 namespace clepsy {
 class MediaSession;
+class Notifications;
 class Scheduler;
 class TrayIcon;
 }
@@ -53,6 +54,9 @@ struct AppState : AppStateT<AppState>, clepsy::ui::Observable<AppState> {
     bool HasAlert() const { return alert_.has_value(); }
     hstring AlertTitle() const { return alert_ ? alert_->title : hstring{}; }
     hstring AlertMessage() const { return alert_ ? alert_->message : hstring{}; }
+    hstring AlertSnoozeText() const {
+        return alert_ ? hstring{std::format(L"Snooze {} min", SnoozeMinutesFor(alert_->source))} : hstring{};
+    }
 
     // ── App-side API ───────────────────────────────────────────────────
     void Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui);
@@ -71,6 +75,9 @@ struct AppState : AppStateT<AppState>, clepsy::ui::Observable<AppState> {
     void DeleteStopwatch(Clepsy::StopwatchVm const& stopwatch);
 
     void DismissAlert();
+    void SnoozeAlert();
+    // Ring again after the alarm's snooze length (a timer: the default snooze length).
+    void Snooze(clepsy::TimerId id, int minutes = 0); // 0: the default length
     void DismissAlarm(clepsy::TimerId id);
     void ClearAlertFor(clepsy::TimerId id);
     void PauseAllMedia();
@@ -104,6 +111,10 @@ private:
     void UpdateSummaries(clepsy::Instant now);
     void UpdateMediaSession(clepsy::Instant now, bool force);
     void UpdateShell(clepsy::Instant now);
+    void SyncNotifications();
+    void OnNotificationAction(clepsy::TimerId id, int action, int minutes);
+    void AfterAlarmSilenced();
+    int SnoozeMinutesFor(clepsy::TimerId id) const;
     void Reschedule(clepsy::Instant now);
     void OnSystemChange(int change);
     bool Visible() const;
@@ -132,6 +143,7 @@ private:
     HWND hwnd_ = nullptr;
     std::unique_ptr<clepsy::MediaSession> smtc_;
     std::unique_ptr<clepsy::TrayIcon> tray_;
+    std::unique_ptr<clepsy::Notifications> notifications_;
     clepsy::TaskbarProgress taskbar_;
     std::wstring nextAlarmText_;
     clepsy::TimerId smtcTarget_ = 0;

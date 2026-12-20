@@ -23,6 +23,9 @@ struct TimerVm : TimerVmT<TimerVm>, clepsy::ui::Observable<TimerVm> {
     void Reset();
     void AddMinute();
 
+    // App-side: ring again in `minutes` (a done timer restarts with that much left).
+    void Snooze(int minutes);
+
     // App-side API (not projected).
     clepsy::TimerId Id() const { return id_; }
     void Start();

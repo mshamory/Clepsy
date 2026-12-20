@@ -146,6 +146,10 @@ void MainWindow::DismissAlert_Click(Windows::Foundation::IInspectable const&, Ro
     clepsy::ui::State().DismissAlert();
 }
 
+void MainWindow::SnoozeAlert_Click(Windows::Foundation::IInspectable const&, RoutedEventArgs const&) {
+    clepsy::ui::State().SnoozeAlert();
+}
+
 // ── Search ─────────────────────────────────────────────────────────────
 
 std::vector<MainWindow::SearchResult> MainWindow::Search(std::wstring const& query) const {

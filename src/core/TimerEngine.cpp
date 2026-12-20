@@ -161,16 +161,20 @@ void TimerEngine::dismiss(TimerId id, Instant now) {
 }
 
 void TimerEngine::snooze(TimerId id, Instant now) {
+    if (const Timer* t = find(id)) snooze(id, now, t->alarm.snooze);
+}
+
+void TimerEngine::snooze(TimerId id, Instant now, std::chrono::minutes length) {
     Timer* t = find(id);
     if (!t || t->state != TimerState::Ringing) return;
     if (t->kind == TimerKind::Alarm) {
-        t->nextFire = now.wall + t->alarm.snooze;
+        t->nextFire = now.wall + length;
         t->snoozed = true;
         t->state = TimerState::Running;
     } else {
         // Countdown snooze: extend by the snooze length from now.
         t->clock.reset();
-        t->duration = duration_cast<Duration>(t->alarm.snooze);
+        t->duration = duration_cast<Duration>(length);
         t->clock.start(now.steady);
         t->state = TimerState::Running;
     }

@@ -68,6 +68,13 @@ void TimerVm::AddMinute() {
     Changed();
 }
 
+void TimerVm::Snooze(int minutes) {
+    clepsy::ui::State().Engine().addTime(id_, std::chrono::minutes{minutes}, clepsy::Instant::now());
+    doneAt_.reset();
+    clepsy::ui::State().ClearAlertFor(id_);
+    Changed();
+}
+
 void TimerVm::Update(std::wstring const& name, clepsy::Duration duration) {
     auto& engine = clepsy::ui::State().Engine();
     clepsy::Timer* t = engine.find(id_);

@@ -178,6 +178,7 @@
     <ClInclude Include="Services\MediaSession.h" />
     <ClInclude Include="Services\Sounds.h" />
     <ClInclude Include="Services\Storage.h" />
+    <ClInclude Include="Services\Notifications.h" />
     <ClInclude Include="Services\Scheduler.h" />
     <ClInclude Include="Services\Taskbar.h" />
     <ClInclude Include="Services\TrayIcon.h" />
@@ -216,6 +217,7 @@
     <ClCompile Include="Services\MediaSession.cpp" />
     <ClCompile Include="Services\Sounds.cpp" />
     <ClCompile Include="Services\Storage.cpp" />
+    <ClCompile Include="Services\Notifications.cpp" />
     <ClCompile Include="Services\Scheduler.cpp" />
     <ClCompile Include="Services\Taskbar.cpp" />
     <ClCompile Include="Services\TrayIcon.cpp" />
