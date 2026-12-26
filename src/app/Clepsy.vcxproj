@@ -8,13 +8,19 @@
   <PropertyGroup>
     <PackagesDir>$(MSBuildThisFileDirectory)..\..\packages\</PackagesDir>
     <CppWinRTVersion>2.0.250303.1</CppWinRTVersion>
-    <WinAppSdkVersion>1.7.260224002</WinAppSdkVersion>
+    <!-- One version for all the Microsoft.WindowsAppSDK.* component packages in packages.config. -->
+    <WinAppSdkVersion>2.7.2</WinAppSdkVersion>
     <SdkBuildToolsVersion>10.0.26100.9457</SdkBuildToolsVersion>
-    <WebView2Version>1.0.2903.40</WebView2Version>
+    <MsixBuildToolsVersion>1.7.251221100</MsixBuildToolsVersion>
+    <WebView2Version>1.0.3719.77</WebView2Version>
   </PropertyGroup>
   <Import Project="$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.props')" />
   <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.props" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.props')" />
-  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props')" />
+  <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.MSIX.$(MsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.MSIX.$(MsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.props')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.Base.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Base.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.Base.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Base.props')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.Foundation.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.Foundation.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.props')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.InteractiveExperiences.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.InteractiveExperiences.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.props')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props')" />
 
   <PropertyGroup Label="Globals">
     <CppWinRTOptimized>true</CppWinRTOptimized>
@@ -34,6 +40,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ManagedAssembly>false</ManagedAssembly>
+    <!-- WinUI's metadata needs WebView2's, which its package adds by itself only for the SDK metapackage. -->
+    <WebView2UseWinRT>true</WebView2UseWinRT>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
 
@@ -244,7 +252,11 @@
   <ImportGroup Label="ExtensionTargets">
     <Import Project="$(PackagesDir)Microsoft.Web.WebView2.$(WebView2Version)\build\native\Microsoft.Web.WebView2.targets" Condition="Exists('$(PackagesDir)Microsoft.Web.WebView2.$(WebView2Version)\build\native\Microsoft.Web.WebView2.targets')" />
     <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.targets" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.$(SdkBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.targets')" />
-    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.Windows.SDK.BuildTools.MSIX.$(MsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets" Condition="Exists('$(PackagesDir)Microsoft.Windows.SDK.BuildTools.MSIX.$(MsixBuildToolsVersion)\build\Microsoft.Windows.SDK.BuildTools.MSIX.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.Base.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.Base.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Base.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.Foundation.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.Foundation.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.Foundation.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.InteractiveExperiences.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.InteractiveExperiences.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.InteractiveExperiences.targets')" />
+    <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.targets')" />
     <Import Project="$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.targets" Condition="Exists('$(PackagesDir)Microsoft.Windows.CppWinRT.$(CppWinRTVersion)\build\native\Microsoft.Windows.CppWinRT.targets')" />
   </ImportGroup>
   <!--
@@ -254,7 +266,7 @@
   -->
   <!-- The XAML compiler reads WinMD references from WinMDReferenceToCompile, which only VS's UWP tooling fills in. -->
   <!-- VS ships the C++ copy of AddProcessedXamlFilesToCopyLocal (feeds .xbf files to PRI generation); Build Tools does not, so use the package's copy. -->
-  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets')" />
+  <Import Project="$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets" Condition="Exists('$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\Microsoft.WinUI.NET.Markup.Compiler.targets')" />
   <Target Name="ClepsyXamlReferences" BeforeTargets="MarkupCompilePass1;MarkupCompilePass2" DependsOnTargets="CppWinRTResolveReferences">
     <ItemGroup>
       <WinMDReferenceToCompile Include="@(CppWinRTPlatformWinMDReferences);@(CppWinRTDirectWinMDReferences)" />
@@ -291,6 +303,6 @@
     <WriteLinesToFile File="$(IntDir)Version.g.h" Lines="@(_ClepsyVersionLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
-    <Error Condition="!Exists('$(PackagesDir)Microsoft.WindowsAppSDK.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.props')" Text="NuGet packages are missing. Run: msbuild Clepsy.sln -t:restore -p:RestorePackagesConfig=true (scripts/build.ps1 does this)." />
+    <Error Condition="!Exists('$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props')" Text="NuGet packages are missing. Run: msbuild Clepsy.sln -t:restore -p:RestorePackagesConfig=true (scripts/build.ps1 does this)." />
   </Target>
 </Project>

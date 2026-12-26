@@ -70,7 +70,7 @@ try {
         Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
         $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
         $packages = ([xml](Get-Content (Join-Path $root 'src\app\packages.config'))).packages.package
-        foreach ($entry in @('Microsoft.WindowsAppSDK', 'license.txt'), @('Microsoft.WindowsAppSDK', 'NOTICE.txt'),
+        foreach ($entry in @('Microsoft.WindowsAppSDK.Base', 'license.txt'), @('Microsoft.WindowsAppSDK.Base', 'NOTICE.txt'), @('Microsoft.WindowsAppSDK.WinUI', 'NOTICE.txt'),
             @('Microsoft.Web.WebView2', 'LICENSE.txt'), @('Microsoft.Web.WebView2', 'NOTICE.txt'), @('Microsoft.Windows.CppWinRT', 'LICENSE')) {
             $id, $file = $entry
             $packageVersion = ($packages | Where-Object id -eq $id).version

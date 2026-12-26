@@ -25,7 +25,7 @@ Both keep your timers, alarms and settings in `%LOCALAPPDATA%\Clepsy`. Uninstall
 | Git | `winget install Git.Git` |
 | Inno Setup 6.7, only for `-Package` | `winget install --id JRSoftware.InnoSetup --scope user` |
 
-Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit tests (`tests/CoreTests.vcxproj`). NuGet packages (Windows App SDK, C++/WinRT, SDK build tools) are restored into `packages\` by the build script; no NuGet CLI is needed.
+Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit tests (`tests/CoreTests.vcxproj`). NuGet packages (the Windows App SDK components Clepsy uses, C++/WinRT, WebView2, SDK build tools) are restored into `packages\` by the build script; no NuGet CLI is needed.
 
 ## Build
 
