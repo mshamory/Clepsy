@@ -27,10 +27,10 @@
             </Grid>
 
             <InfoBar
-                Title="Keep Clepsy running"
+                Title="Alarms ring even when Clepsy is closed"
                 IsClosable="False"
                 IsOpen="True"
-                Message="Alarms ring while Clepsy is running. Closing the window keeps it in the notification area, so they can still sound.">
+                Message="Windows notifications take over when you quit. Only a running Clepsy can wake the PC from sleep or pause your media.">
                 <InfoBar.ActionButton>
                     <HyperlinkButton Click="NotificationSettings_Click" Content="Sound settings" />
                 </InfoBar.ActionButton>

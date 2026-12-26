@@ -2,6 +2,7 @@
 
 #include "AppState.g.h"
 #include "Observable.h"
+#include "core/RingStyle.h"
 #include "core/TimerEngine.h"
 #include "Services/Taskbar.h"
 
@@ -107,11 +108,17 @@ private:
     void Tick();
     void OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clepsy::Instant now);
     void RefreshAlert();
+    // How an item should ring now, given the settings and Do Not Disturb.
+    clepsy::RingStyle StyleFor(clepsy::Timer const& t) const;
+    void UpdateHeld();
+    void FlashTaskbarButton();
     void RefreshRunning();
     void UpdateSummaries(clepsy::Instant now);
     void UpdateMediaSession(clepsy::Instant now, bool force);
     void UpdateShell(clepsy::Instant now);
     void SyncNotifications();
+    // Clepsy is about to end: Windows rings what is still due (Notifications::HandOver).
+    void HandOverToWindows();
     void OnNotificationAction(clepsy::TimerId id, int action, int minutes);
     void AfterAlarmSilenced();
     int SnoozeMinutesFor(clepsy::TimerId id) const;
@@ -150,6 +157,8 @@ private:
     long long lastSecond_ = -1;
     std::vector<Clepsy::MediaSessionVm> pausedForAlarm_;
     std::set<clepsy::TimerId> quiet_; // finished while Clepsy was closed: shown as done, never rung
+    std::set<clepsy::TimerId> held_;  // ringing silently because of Do Not Disturb
+    bool sounding_ = false;           // a sound is playing
     bool initialized_ = false;
     bool dirty_ = false;
     clepsy::SteadyClock::time_point lastSave_{};

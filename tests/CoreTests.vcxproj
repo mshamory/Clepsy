@@ -53,6 +53,7 @@
     <ClCompile Include="..\src\core\Format.cpp" />
     <ClCompile Include="..\src\core\Timer.cpp" />
     <ClCompile Include="..\src\core\TimerEngine.cpp" />
+    <ClCompile Include="..\src\core\Wave.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

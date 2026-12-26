@@ -4,7 +4,7 @@ A small native Windows 10 and 11 app for **alarms, countdowns and stopwatches**:
 
 Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](docs/PLAN.md) for the design and roadmap.
 
-> Status: **M3 done.** The UI follows the WinUI 3 design: Overview, Timers, Alarms, Stopwatch, Now playing, Settings, plus compact-overlay windows. Clepsy keeps running in the notification area when you close its window, and its taskbar button shows the current countdown. It wakes only when something is due, so it costs no CPU while hidden, and an alarm can wake the PC from sleep (Settings › Background). State is saved to `%LOCALAPPDATA%\Clepsy\state.json`. Alarms ring while Clepsy is running, with a Windows notification to snooze or dismiss them; ringing after it has quit is planned (M4).
+> Status: **M4 done.** The UI follows the WinUI 3 design: Overview, Timers, Alarms, Stopwatch, Now playing, Settings, plus compact-overlay windows. Clepsy keeps running in the notification area when you close its window, and its taskbar button shows the current countdown. It wakes only when something is due, so it costs no CPU while hidden, and an alarm can wake the PC from sleep (Settings › Background). State is saved to `%LOCALAPPDATA%\Clepsy\state.json`. A Windows notification lets you snooze or dismiss what rings (or give a timer one more minute), and alarms start quietly and get louder. Alarms stay silent in Do Not Disturb unless you let them ring (Settings › Notifications). After you quit Clepsy, Windows rings running timers and the next two weeks of alarms for it.
 
 ## Install
 

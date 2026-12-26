@@ -17,6 +17,12 @@ struct TimerEvent {
     TimerId id;
 };
 
+// A moment something will ring if nobody touches Clepsy before then.
+struct UpcomingRing {
+    TimerId id;
+    WallTime at;
+};
+
 // Owns every timer and advances them. Pure logic: no clocks, threads or
 // Win32 here, so it is fully unit-testable. The UI thread calls tick() when a
 // deadline arrives (see nextDeadline) and on each repaint.
@@ -74,6 +80,11 @@ public:
     [[nodiscard]] std::optional<Duration> timeUntilNextDeadline(Instant now) const;
     // Earliest wall-clock instant an armed alarm fires, for a wake timer.
     [[nodiscard]] std::optional<WallTime> nextAlarmFire() const;
+
+    // Everything that will ring in the next `horizon`, soonest first and at most
+    // `limit` of them: running countdowns, armed alarms and each later occurrence
+    // of repeating ones. For handing over to Windows when Clepsy quits.
+    [[nodiscard]] std::vector<UpcomingRing> upcomingRings(Instant now, Duration horizon, std::size_t limit) const;
 
     // The timer most worth surfacing in the system media flyout: the running
     // countdown closest to done, else a ringing timer, else a running

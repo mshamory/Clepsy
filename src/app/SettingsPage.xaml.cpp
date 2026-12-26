@@ -5,6 +5,7 @@
 #endif
 
 #include "Services/Dialogs.h"
+#include "Services/Notifications.h"
 #include "Services/Sounds.h"
 #include "Shell.h"
 #include "ViewModels/AppState.h"
@@ -28,6 +29,14 @@ void SettingsPage::InitializeComponent() {
     for (int i = 0; i < 3; ++i)
         if (theme == kThemes[i]) index = i;
     ThemeBox().SelectedIndex(index);
+    // Say what the switch can't do here rather than promise it.
+    DoNotDisturbText().Text(
+        clepsy::Notifications::ReadDoNotDisturb() != clepsy::DoNotDisturb::Unknown
+            ? L"When off, an alarm stays silent while Do Not Disturb is on and waits in the notification center. It rings "
+              L"if Do Not Disturb is turned off first. After you quit Clepsy, alarms count as reminders, and your Windows "
+              L"notification settings decide whether reminders still ring."
+            : L"When off, alarm notifications count as reminders, and your Windows notification settings decide whether they "
+              L"show. Clepsy still plays the sound: this version of Windows doesn't tell it when Do Not Disturb is on.");
     VersionText().Text(L"Version " CLEPSY_VERSION_WSTRING);
 }
 

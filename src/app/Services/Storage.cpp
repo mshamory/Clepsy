@@ -95,6 +95,7 @@ std::optional<StateDto> Load() {
         a.sound = GetStr(o, L"sound", L"Alarm");
         a.snoozeMinutes = static_cast<int>(GetInt(o, L"snoozeMinutes", 10));
         a.nextFire = GetOptInt(o, L"nextFire");
+        a.snoozed = GetBool(o, L"snoozed", false);
         s.alarms.push_back(std::move(a));
     }
     for (auto const& v : GetArray(root, L"stopwatches")) {
@@ -119,6 +120,7 @@ std::optional<StateDto> Load() {
         s.settings.defaultSnoozeMinutes = static_cast<int>(GetInt(o, L"defaultSnoozeMinutes", 10));
         s.settings.closeToTray = GetBool(o, L"closeToTray", true);
         s.settings.wakeForAlarms = GetBool(o, L"wakeForAlarms", false);
+        s.settings.alarmsInDoNotDisturb = GetBool(o, L"alarmsInDoNotDisturb", false);
     }
     return s;
 }
@@ -151,6 +153,7 @@ void Save(StateDto const& s) {
         o.SetNamedValue(L"sound", Str(a.sound));
         o.SetNamedValue(L"snoozeMinutes", Num(a.snoozeMinutes));
         if (a.nextFire) o.SetNamedValue(L"nextFire", Num(*a.nextFire));
+        if (a.snoozed) o.SetNamedValue(L"snoozed", Bool(true));
         alarms.Append(o);
     }
     root.SetNamedValue(L"alarms", alarms);
@@ -178,6 +181,7 @@ void Save(StateDto const& s) {
     settings.SetNamedValue(L"defaultSnoozeMinutes", Num(s.settings.defaultSnoozeMinutes));
     settings.SetNamedValue(L"closeToTray", Bool(s.settings.closeToTray));
     settings.SetNamedValue(L"wakeForAlarms", Bool(s.settings.wakeForAlarms));
+    settings.SetNamedValue(L"alarmsInDoNotDisturb", Bool(s.settings.alarmsInDoNotDisturb));
     root.SetNamedValue(L"settings", settings);
 
     const std::string utf8 = winrt::to_string(root.Stringify());

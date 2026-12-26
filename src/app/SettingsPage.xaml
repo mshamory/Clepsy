@@ -52,10 +52,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Timers and alarms ring while Clepsy is running" />
+                        <TextBlock Text="Timers and alarms ring even after you quit Clepsy" />
                         <TextBlock
                             Style="{StaticResource SecondaryCaptionStyle}"
-                            Text="Clepsy plays the alarm sound, flashes its taskbar button and shows a notification with Snooze and Dismiss. Ringing after you quit Clepsy is planned."
+                            Text="Clepsy plays the sound, flashes its taskbar button and shows a notification with Snooze and Dismiss. Alarms start quietly and get louder. After you quit, Windows shows the notification and plays the sound, for up to two weeks."
                             TextWrapping="Wrap" />
                     </StackPanel>
                     <Button
@@ -63,6 +63,29 @@
                         VerticalAlignment="Center"
                         Click="NotificationSettings_Click"
                         Content="Open sound settings" />
+                </Grid>
+            </Border>
+            <Border Padding="16" Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Let alarms ring in Do Not Disturb" />
+                        <TextBlock
+                            x:Name="DoNotDisturbText"
+                            Style="{StaticResource SecondaryCaptionStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Let alarms ring in Do Not Disturb"
+                        IsOn="{x:Bind State.Settings.AlarmsInDoNotDisturb, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
                 </Grid>
             </Border>
 

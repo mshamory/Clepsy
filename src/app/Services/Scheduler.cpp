@@ -172,6 +172,9 @@ LRESULT CALLBACK Scheduler::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_POWERBROADCAST:
         if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) self->systemChanged_(Change::Resume);
         return TRUE;
+    case WM_ENDSESSION:
+        if (wp) self->systemChanged_(Change::SessionEnd);
+        return 0;
     case WM_NCDESTROY: SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0); break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
