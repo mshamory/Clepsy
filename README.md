@@ -6,12 +6,24 @@ Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](d
 
 > Status: **M3 done.** The UI follows the WinUI 3 design: Overview, Timers, Alarms, Stopwatch, Now playing, Settings, plus compact-overlay windows. Clepsy keeps running in the notification area when you close its window, and its taskbar button shows the current countdown. It wakes only when something is due, so it costs no CPU while hidden, and an alarm can wake the PC from sleep (Settings › Background). State is saved to `%LOCALAPPDATA%\Clepsy\state.json`. Alarms ring while Clepsy is running, with a Windows notification to snooze or dismiss them; ringing after it has quit is planned (M4).
 
+## Install
+
+Each [release](https://github.com/mshamory/clepsy/releases) has two downloads for 64-bit Windows:
+
+- **`Clepsy-<version>-x64-setup.exe`** installs Clepsy for you only, in `%LOCALAPPDATA%\Programs\Clepsy`, without admin rights. Run a newer one to update: it quits a running Clepsy first, which saves its state. `/VERYSILENT` installs without any windows, and doesn't start Clepsy afterwards.
+- **`Clepsy-<version>-x64.zip`** is the portable version: unzip it anywhere and run `Clepsy.exe`.
+
+Both keep your timers, alarms and settings in `%LOCALAPPDATA%\Clepsy`. Uninstalling asks whether to delete them, and a silent uninstall keeps them. The downloads aren't signed yet, so Windows SmartScreen may warn about them.
+
+`Clepsy.exe --quit` makes the running Clepsy save and exit. It returns once that process is gone, with exit code 0, or 1 if it is still running after 15 seconds.
+
 ## Prerequisites
 
 | Tool | Install |
 |---|---|
 | Visual Studio 2026 (or 2022) Build Tools with the C++ workload (MSVC, Windows SDK 10.0.26100) and the **WinUI application development** C++ tools | `winget install Microsoft.VisualStudio.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC.BuildTools --includeRecommended"` |
 | Git | `winget install Git.Git` |
+| Inno Setup 6.7, only for `-Package` | `winget install --id JRSoftware.InnoSetup --scope user` |
 
 Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit tests (`tests/CoreTests.vcxproj`). NuGet packages (Windows App SDK, C++/WinRT, SDK build tools) are restored into `packages\` by the build script; no NuGet CLI is needed.
 
@@ -23,7 +35,7 @@ Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit 
 .\scripts\build.ps1 -Configuration Release -Version 1.2.3 -Package
 ```
 
-`-Package` writes `build\dist\Clepsy-<version>-x64.zip` (the app) and `…-symbols.zip` (the `.pdb`). `-SkipTests` skips the unit tests.
+`-Package` writes `build\dist\Clepsy-<version>-x64-setup.exe` (the installer, from `installer\Clepsy.iss`), `…-x64.zip` (the app) and `…-symbols.zip` (the `.pdb`). `-SkipTests` skips the unit tests.
 
 If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
 
@@ -43,12 +55,22 @@ msbuild Clepsy.sln -m -p:Configuration=Debug -p:Platform=x64
 The version lives in `Directory.Build.props` (`ClepsyVersion`, `MAJOR.MINOR.PATCH`). It is stamped into `Clepsy.exe`'s file properties and shown on the Settings page; `-Version` (or `msbuild -p:ClepsyVersion=…`) overrides it.
 
 GitHub Actions:
-- **CI** (`.github/workflows/ci.yml`): every push to `main` and every pull request builds Debug and Release and runs the unit tests. The Release zip is attached to the run as an artifact.
-- **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` builds that version, runs the tests and publishes a GitHub release with the app and symbols zips and generated notes.
+- **CI** (`.github/workflows/ci.yml`): every push to `main` and every pull request builds Debug and Release and runs the unit tests. The Release installer and zips are attached to the run as an artifact.
+- **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` builds that version, runs the tests and publishes a GitHub release with the installer, the app and symbols zips and generated notes. The winget manifest for it is attached to the workflow run.
 
 ```powershell
 git tag v0.2.0; git push origin v0.2.0
 ```
+
+To offer a release through winget, download its installer and write the manifest, with the hash of that exact file:
+
+```powershell
+gh release download v0.2.0 --pattern *-setup.exe --dir build\dist
+.\scripts\winget-manifest.ps1 -Version 0.2.0 -License <SPDX id>
+winget validate build\dist\winget\manifests\m\mshamory\Clepsy\0.2.0
+```
+
+Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) as a pull request. winget requires a license, and this repository doesn't have one yet: without `-License` the manifest holds the placeholder `TODO-CHOOSE-A-LICENSE`, which must not be submitted.
 
 ## Layout
 
@@ -59,3 +81,4 @@ git tag v0.2.0; git push origin v0.2.0
 | `src/app/ViewModels/` | `AppState` (the clock, alerts, saving) and per-item view models |
 | `src/app/Controls/` | `Glyph` (Segoe Fluent Icons by name), `ArcRing`, x:Bind helpers |
 | `src/app/Services/` | Storage, dialogs, alarm sounds, formatting, Clepsy's own media-flyout session |
+| `installer/` | Inno Setup script for the installer |

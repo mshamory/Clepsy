@@ -28,7 +28,7 @@ Clepsy is a small, fast, native Windows 10 and 11 app for **alarms, countdowns a
 | Persistence | JSON in `%LOCALAPPDATA%\Clepsy\timers.json` (via `Windows.Data.Json` to avoid a dependency) | Human-readable, written atomically (write temp file, then `ReplaceFileW`). |
 | Audio | **XAudio2** for alarm sounds with gradual volume ramp; WAV/OGG assets embedded as resources | Low latency, mixes with other audio, plays to the default endpoint. |
 | Tests | `tests/CoreTests.vcxproj`, a console exe run by `build.ps1` and CI. The hand-rolled runner may move to **Catch2** (NuGet or vendored) in M1 | The engine is pure logic with injected time, so it is fully unit-testable. |
-| Packaging | Unpackaged first (portable exe). **MSIX** in M5 | MSIX gives an AUMID (toasts), a Start tile, auto-update and Store eligibility. |
+| Packaging | Unpackaged: a per-user **Inno Setup** installer, a portable zip and a **winget** manifest, all from `build.ps1 -Package` and `winget-manifest.ps1`. **MSIX** only if Clepsy goes to the Store | The installer needs no admin rights or certificate, gives a Start menu entry and clean updates, and is a type winget supports. MSIX must be signed to install outside the Store. |
 
 Rust with `windows-rs` was the alternative. It was rejected for v1 because C++/WinRT gives the most direct access to SMTC/interop COM interfaces and has the most samples. The engine is deliberately isolated, so this decision only affects the shell.
 
@@ -99,7 +99,7 @@ Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows
 - **Not every app reports a timeline.** Spotify and most native players do. In browsers it depends on the site calling the Media Session API's `setPositionState()`: YouTube, YouTube Music and Spotify Web do; many sites don't, and send only title/artist. When `EndTime == 0`, show title/artist with a "no timeline" state instead of `00:00 / 00:00`.
 - **Browsers expose one session per tab that plays media**, all under the same browser AUMID. List them separately, using the media title to tell them apart.
 - **Clepsy's own SMTC session** shows up in the list too. Filter it out by matching its own AUMID (`Clepsy.Clepsy`).
-- **MSIX packaging (M6):** confirm a full-trust MSIX can still call these APIs without the restricted `globalMediaControl` capability. Unpackaged builds are unaffected.
+- **MSIX packaging (if Clepsy goes to the Store):** confirm a full-trust MSIX can still call these APIs without the restricted `globalMediaControl` capability. Unpackaged builds are unaffected.
 
 **Features:**
 1. **Now-playing strip.** A compact row at the top of the main window and in mini mode: thumbnail, `Title — Artist`, `2:41 / 4:05` and a thin progress bar. It follows the system's current session by default, and a chevron switches between sessions. Clicking the progress bar seeks; transport buttons call `TryTogglePlayPauseAsync` / skip.
@@ -146,7 +146,8 @@ Clepsy/
 ├─ src/app/         WinUI 3 app: pages (*.xaml), Controls/, ViewModels/, Services/, Assets/, Styles/
 ├─ tests/           core unit tests (CoreTests.vcxproj)
 ├─ .github/         CI and release workflows
-├─ scripts/         dev-shell.ps1 (MSVC env), build.ps1
+├─ scripts/         dev-shell.ps1 (MSVC env), build.ps1, winget-manifest.ps1
+├─ installer/       Inno Setup script
 └─ docs/PLAN.md     this file
 ```
 
@@ -160,7 +161,7 @@ Clepsy/
 | M3 | Scheduling & power *(done)* | Waitable-timer scheduler (no polling), wake-from-sleep setting, `WM_TIMECHANGE`/time-zone/resume handling with missed alarms, zero wakeups while hidden. Measured by context switches of Clepsy's threads: hidden 0 per second idle and 0.1 with a countdown running (before: a 40 ms timer, always). |
 | M4 | Notifications & sound *(in progress)* | Done: toasts with Snooze (length picker) and Dismiss through a COM activator, AUMID registered in HKCU. Left: XAudio2 alarm playback with ramp, scheduled toasts when closed. |
 | M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
-| M6 | Ship | MSIX packaging and signing, winget manifest, crash reporting via minidumps, accessibility pass. |
+| M6 | Ship | Done: installer, `Clepsy.exe --quit`, winget manifest script. Left: license, code signing, winget submission, crash reporting via minidumps, accessibility pass. MSIX if Clepsy goes to the Store. |
 
 ## 6. Open questions
 - License (MIT vs. Apache-2.0) and whether to publish to the Microsoft Store.
