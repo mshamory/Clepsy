@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "App.xaml.h"
+#include "Services/Notifications.h"
 #include "Services/QuitCommand.h"
 
 #include <shobjidl_core.h>
@@ -30,6 +31,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SetCurrentProcessExplicitAppUserModelID(L"Clepsy.Clepsy");
 
     if (clepsy::quit_command::IsIn(GetCommandLineW())) return clepsy::quit_command::Run();
+    // For the uninstaller, once Clepsy has quit: nothing may ring after it is gone.
+    if (clepsy::quit_command::IsIn(GetCommandLineW(), L"--clear-notifications"))
+        return clepsy::Notifications::ClearAll() ? 0 : 1;
     if (RedirectToRunningInstance()) return 0;
 
     Microsoft::UI::Xaml::Application::Start([](auto&&) { make<Clepsy::implementation::App>(); });

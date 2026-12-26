@@ -13,12 +13,12 @@ constexpr DWORD kAttemptMs = 3000;
 constexpr int kAttempts = 5;
 } // namespace
 
-bool IsIn(std::wstring const& commandLine) {
+bool IsIn(std::wstring const& commandLine, wchar_t const* argument) {
     if (commandLine.empty()) return false; // CommandLineToArgvW would return our own exe path
     int count = 0;
     PWSTR* args = CommandLineToArgvW(commandLine.c_str(), &count);
     if (!args) return false;
-    const bool found = std::any_of(args, args + count, [](PWSTR arg) { return _wcsicmp(arg, L"--quit") == 0; });
+    const bool found = std::any_of(args, args + count, [=](PWSTR arg) { return _wcsicmp(arg, argument) == 0; });
     LocalFree(args);
     return found;
 }

@@ -10,12 +10,12 @@ Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](d
 
 Each [release](https://github.com/mshamory/clepsy/releases) has two downloads for 64-bit Windows:
 
-- **`Clepsy-<version>-x64-setup.exe`** installs Clepsy for you only, in `%LOCALAPPDATA%\Programs\Clepsy`, without admin rights. Run a newer one to update: it quits a running Clepsy first, which saves its state. `/VERYSILENT` installs without any windows, and doesn't start Clepsy afterwards.
+- **`Clepsy-<version>-x64-setup.exe`** installs Clepsy for you only, in `%LOCALAPPDATA%\Programs\Clepsy`, without admin rights. Run a newer one to update: it quits the installed Clepsy first if it is running, which saves its state. `/VERYSILENT` installs without any windows, and doesn't start Clepsy afterwards.
 - **`Clepsy-<version>-x64.zip`** is the portable version: unzip it anywhere and run `Clepsy.exe`.
 
-Both keep your timers, alarms and settings in `%LOCALAPPDATA%\Clepsy`. Uninstalling asks whether to delete them, and a silent uninstall keeps them. The downloads aren't signed yet, so Windows SmartScreen may warn about them.
+Both keep your timers, alarms and settings in `%LOCALAPPDATA%\Clepsy`. Uninstalling asks whether to delete them, and a silent uninstall keeps them; either way nothing rings any more. The downloads aren't signed yet, so Windows SmartScreen may warn about them.
 
-`Clepsy.exe --quit` makes the running Clepsy save and exit. It returns once that process is gone, with exit code 0, or 1 if it is still running after 15 seconds.
+`Clepsy.exe --quit` makes the Clepsy running from that same folder save, hand its alarms and countdowns to Windows (like Quit in its notification-area menu) and exit. It returns once that process is gone, with exit code 0, or 1 if it is still running after 15 seconds.
 
 ## Prerequisites
 

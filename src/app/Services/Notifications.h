@@ -62,6 +62,8 @@ public:
     // Clepsy is quitting: removes its notifications (their buttons would act on
     // nothing) and schedules `upcoming` with Windows. Safe to call twice.
     void HandOver(std::vector<Scheduled> const& upcoming);
+    // Removes every Clepsy notification, showing or scheduled, snoozed ones too. Works without an instance.
+    static bool ClearAll();
 
 private:
     winrt::Microsoft::UI::Dispatching::DispatcherQueue ui_{nullptr};

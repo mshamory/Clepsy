@@ -285,6 +285,18 @@ void Notifications::HandOver(std::vector<Scheduled> const& upcoming) {
     }).join();
 }
 
+bool Notifications::ClearAll() {
+    try {
+        auto notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
+        for (auto const& toast : notifier.GetScheduledToastNotifications()) notifier.RemoveFromSchedule(toast);
+        ToastNotificationManager::History().Clear(kAumid);
+        return true;
+    } catch (...) {
+        Report(L"clear all");
+        return false;
+    }
+}
+
 void Notifications::Show(TimerId id, Content const& content) {
     if (!available_) return;
     try {

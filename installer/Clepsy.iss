@@ -121,16 +121,47 @@ end;
 
 // Clepsy registers its notifications for whichever copy ran last. Leave them alone if that
 // is a portable copy.
-procedure DeleteNotificationIdentity;
+function OwnsNotifications: Boolean;
 var
   Server: String;
 begin
-  if RegQueryStringValue(HKCU, ActivatorKey + '\LocalServer32', '', Server) and
-     (CompareText(RemoveQuotes(Server), ExpandConstant('{app}\Clepsy.exe')) = 0) then
+  Result := RegQueryStringValue(HKCU, ActivatorKey + '\LocalServer32', '', Server) and
+    (CompareText(RemoveQuotes(Server), ExpandConstant('{app}\Clepsy.exe')) = 0);
+end;
+
+// When Clepsy quits it leaves its alarms with Windows as scheduled notifications, which
+// would still ring after the uninstall.
+procedure ClearNotifications;
+var
+  ExitCode: Integer;
+begin
+  if OwnsNotifications and FileExists(ExpandConstant('{app}\Clepsy.exe')) then
+    Exec(ExpandConstant('{app}\Clepsy.exe'), '--clear-notifications', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+end;
+
+procedure DeleteNotificationIdentity;
+begin
+  if OwnsNotifications then
   begin
     RegDeleteKeyIncludingSubkeys(HKCU, ActivatorKey);
     RegDeleteKeyIncludingSubkeys(HKCU, AppIdentityKey);
   end;
+end;
+
+procedure DeleteData;
+var
+  Dir: String;
+  Attempt: Integer;
+begin
+  Dir := ExpandConstant('{localappdata}\Clepsy');
+  for Attempt := 1 to 10 do // another program may have a file open for a moment
+  begin
+    if DelTree(Dir, True, True, True) or not DirExists(Dir) then
+      Exit;
+    Sleep(300);
+  end;
+  SuppressibleMsgBox('Your timers, alarms and settings could not be deleted. They are in this folder:' + #13#10#13#10 + Dir,
+    mbError, MB_OK, IDOK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -143,6 +174,7 @@ begin
         mbError, MB_OK, IDOK);
       Abort;
     end;
+    ClearNotifications;
   end
   else if CurUninstallStep = usPostUninstall then
   begin
@@ -151,6 +183,6 @@ begin
        (SuppressibleMsgBox('Also delete your timers, alarms and settings?' + #13#10#13#10 +
          'Choose No to keep them for a later install or a portable copy of Clepsy.',
          mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
-      DelTree(ExpandConstant('{localappdata}\Clepsy'), True, True, True);
+      DeleteData;
   end;
 end;
