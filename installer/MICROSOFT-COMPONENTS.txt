@@ -1,0 +1,3 @@
+Clepsy includes Microsoft components (the Windows App SDK runtime and WebView2). By installing or using Clepsy you accept their license terms, which are in this folder.
+
+Clepsy's own code is under the MIT license (LICENSE.txt, in the folder above). That license doesn't cover the Microsoft components.

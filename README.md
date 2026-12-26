@@ -85,4 +85,6 @@ Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/
 
 ## License
 
-[MIT](LICENSE). The packages also contain Microsoft libraries (Windows App SDK, WebView2, C++/WinRT) under their own licenses, which are in the package's `licenses` folder.
+Clepsy's own code is under the [MIT license](LICENSE).
+
+The installer and the zip also include Microsoft components (the Windows App SDK runtime and WebView2), which the MIT license doesn't cover. By installing or using Clepsy you accept their license terms, which are in its `licenses` folder, along with the notices for them and for C++/WinRT.

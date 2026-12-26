@@ -69,6 +69,7 @@ try {
         # and C++/WinRT (MIT) require it, and the Windows App SDK has its own terms.
         Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
         $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
+        Copy-Item (Join-Path $root 'installer\MICROSOFT-COMPONENTS.txt') $licenses
         $packages = ([xml](Get-Content (Join-Path $root 'src\app\packages.config'))).packages.package
         foreach ($entry in @('Microsoft.WindowsAppSDK.Base', 'license.txt'), @('Microsoft.WindowsAppSDK.Base', 'NOTICE.txt'), @('Microsoft.WindowsAppSDK.WinUI', 'NOTICE.txt'),
             @('Microsoft.Web.WebView2', 'LICENSE.txt'), @('Microsoft.Web.WebView2', 'NOTICE.txt'), @('Microsoft.Windows.CppWinRT', 'LICENSE')) {

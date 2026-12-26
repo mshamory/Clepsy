@@ -36,6 +36,11 @@ WizardStyle=modern dynamic
 Compression=lzma2/max
 SolidCompression=yes
 
+[Messages]
+; For information on the last page before installing. The same notice is in MICROSOFT-COMPONENTS.txt.
+ReadyLabel2a=Click Install to continue with the installation, or click Back if you want to review or change any settings.%n%nClepsy includes Microsoft components (the Windows App SDK runtime and WebView2). By installing or using Clepsy you accept their license terms, which are in its "licenses" folder.
+ReadyLabel2b=Click Install to continue with the installation.%n%nClepsy includes Microsoft components (the Windows App SDK runtime and WebView2). By installing or using Clepsy you accept their license terms, which are in its "licenses" folder.
+
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
