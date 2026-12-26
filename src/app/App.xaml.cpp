@@ -2,6 +2,7 @@
 #include "App.xaml.h"
 
 #include "MainWindow.xaml.h"
+#include "Services/QuitCommand.h"
 #include "Shell.h"
 #include "ViewModels/AppState.h"
 
@@ -29,9 +30,16 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
     clepsy::shell::SetMainWindow(window_);
     window_.Activate();
 
-    // A second launch (see main.cpp) brings this window forward instead of opening another.
-    Microsoft::Windows::AppLifecycle::AppInstance::GetCurrent().Activated([ui](auto&&, auto&&) {
-        ui.TryEnqueue([] { clepsy::shell::BringToFront(); });
+    // A second launch (see main.cpp) brings this window forward instead of opening another,
+    // or quits Clepsy if it was started with --quit.
+    Microsoft::Windows::AppLifecycle::AppInstance::GetCurrent().Activated([ui](auto&&, auto const& args) {
+        auto launch = args.Data().template try_as<Windows::ApplicationModel::Activation::ILaunchActivatedEventArgs>();
+        const bool quit = launch && clepsy::quit_command::IsIn(std::wstring{launch.Arguments()});
+        ui.TryEnqueue([quit] {
+            auto& state = clepsy::ui::State();
+            if (!quit) clepsy::shell::BringToFront();
+            else if (state.QuitRequested) state.QuitRequested();
+        });
     });
 }
 
