@@ -67,7 +67,7 @@ To offer a release through winget, download its installer and write the manifest
 ```powershell
 gh release download v0.2.0 --pattern *-setup.exe --dir build\dist
 .\scripts\winget-manifest.ps1 -Version 0.2.0
-winget validate build\dist\winget\manifests\m\mshamory\Clepsy\0.2.0
+winget validate build\dist\winget\manifests\m\MikeShamory\Clepsy\0.2.0
 ```
 
 Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) as a pull request.

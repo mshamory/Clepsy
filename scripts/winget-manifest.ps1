@@ -1,7 +1,7 @@
 # Write the winget manifest for a release, to submit to microsoft/winget-pkgs.
 #
 #   .\scripts\winget-manifest.ps1 -Version 1.2.3
-#       -> build\dist\winget\manifests\m\mshamory\Clepsy\1.2.3\*.yaml
+#       -> build\dist\winget\manifests\m\MikeShamory\Clepsy\1.2.3\*.yaml
 #
 # The hash must be that of the installer users download, so run it on the installer from the
 # GitHub release: the release workflow does this. A local build has a different hash.
@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$id = 'mshamory.Clepsy'
+$id = 'MikeShamory.Clepsy'
 $repo = 'https://github.com/mshamory/clepsy'
 $schema = '1.10.0'
 
@@ -19,7 +19,7 @@ if (-not $Installer) { $Installer = Join-Path $root "build\dist\Clepsy-$Version-
 if (-not (Test-Path $Installer)) { throw "Installer not found: $Installer" }
 $hash = (Get-FileHash $Installer -Algorithm SHA256).Hash
 
-$out = Join-Path $root "build\dist\winget\manifests\m\mshamory\Clepsy\$Version"
+$out = Join-Path $root "build\dist\winget\manifests\m\MikeShamory\Clepsy\$Version"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $out | Out-Null
 
@@ -54,7 +54,7 @@ Installers:
 
 Write-Manifest '.locale.en-US' 'defaultLocale' @"
 PackageLocale: en-US
-Publisher: mshamory
+Publisher: Mike Shamory
 PublisherUrl: https://github.com/mshamory
 PublisherSupportUrl: $repo/issues
 PackageName: Clepsy
