@@ -122,6 +122,7 @@ namespace Clepsy
         Int32 DefaultSnoozeMinutes;
         Boolean CloseToTray;
         Boolean WakeForAlarms;
+        Boolean AlarmsInDoNotDisturb;
     }
 
     runtimeclass AppState : Microsoft.UI.Xaml.Data.INotifyPropertyChanged

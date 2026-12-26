@@ -65,6 +65,29 @@
                         Content="Open sound settings" />
                 </Grid>
             </Border>
+            <Border Padding="16" Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Let alarms ring in Do Not Disturb" />
+                        <TextBlock
+                            x:Name="DoNotDisturbText"
+                            Style="{StaticResource SecondaryCaptionStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Let alarms ring in Do Not Disturb"
+                        IsOn="{x:Bind State.Settings.AlarmsInDoNotDisturb, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+            </Border>
 
             <TextBlock
                 Margin="0,20,0,4"

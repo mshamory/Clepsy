@@ -140,7 +140,7 @@ std::wstring ToastXml(TimerId id, Notifications::Content const& c, std::wstring 
     return std::format(LR"(<toast scenario="{}" launch="action=open&amp;id={}">)"
                        LR"(<visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>)"
                        LR"({}<actions>{}{}</actions></toast>)",
-                       c.alarm ? L"alarm" : L"reminder", id, Xml(c.title), Xml(c.body), audio, SnoozeInput(c.snoozeMinutes),
+                       c.style.insistent ? L"alarm" : L"reminder", id, Xml(c.title), Xml(c.body), audio, SnoozeInput(c.snoozeMinutes),
                        buttons);
 }
 
@@ -195,10 +195,23 @@ struct Notifications::Impl {
     std::shared_ptr<ClickHandler> handler;
     DWORD cookie = 0;
     ToastNotifier notifier{nullptr};
+    IToastNotificationManagerForUser3 mode{nullptr}; // null where Windows doesn't have it
+    event_token modeChanged{};
 };
 
-Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Handler onAction)
-    : ui_(std::move(ui)), onAction_(std::move(onAction)), impl_(std::make_unique<Impl>()) {
+DoNotDisturb Notifications::ReadDoNotDisturb() {
+    try {
+        // Added in Windows 11 (10.0.23504); older versions have no documented way to ask.
+        auto mode = ToastNotificationManager::GetDefault().try_as<IToastNotificationManagerForUser3>();
+        if (!mode) return DoNotDisturb::Unknown;
+        return mode.NotificationMode() == ToastNotificationMode::Unrestricted ? DoNotDisturb::Off : DoNotDisturb::On;
+    } catch (...) {
+        return DoNotDisturb::Unknown;
+    }
+}
+
+Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Handler onAction, std::function<void()> dndChanged)
+    : ui_(std::move(ui)), onAction_(std::move(onAction)), dndChanged_(std::move(dndChanged)), impl_(std::make_unique<Impl>()) {
     try {
         if (!RegisterIdentity()) throw hresult_access_denied{L"registry"};
         // Clicks arrive through COM; act on them on the UI thread, and not at all
@@ -222,11 +235,28 @@ Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Han
     } catch (...) {
         Report(L"register");
         available_ = false;
+        return;
+    }
+    try {
+        impl_->mode = ToastNotificationManager::GetDefault().try_as<IToastNotificationManagerForUser3>();
+        if (impl_->mode)
+            impl_->modeChanged = impl_->mode.NotificationModeChanged(
+                [this, ui = ui_, alive = std::weak_ptr<ClickHandler>{impl_->handler}](auto&&, auto&&) {
+                    ui.TryEnqueue([this, alive] {
+                        if (alive.lock()) dndChanged_();
+                    });
+                });
+    } catch (...) {
+        Report(L"watch do not disturb");
     }
 }
 
 Notifications::~Notifications() {
     impl_->handler.reset();
+    try {
+        if (impl_->mode && impl_->modeChanged) impl_->mode.NotificationModeChanged(impl_->modeChanged);
+    } catch (...) {
+    }
     if (impl_->cookie) CoRevokeClassObject(impl_->cookie);
 }
 
@@ -268,8 +298,12 @@ void Notifications::Show(TimerId id, Content const& content) {
                                                       button(L"Dismiss", L"dismiss")))};
         toast.Tag(to_hstring(id));
         toast.Group(kGroup);
+        toast.SuppressPopup(!content.style.popup);
+        // Replacing one that is on screen with a quiet one would leave it there.
+        if (const auto it = shown_.find(id); it != shown_.end() && it->second.popup && !content.style.popup)
+            ToastNotificationManager::History().Remove(to_hstring(id), kGroup, kAumid);
         impl_->notifier.Show(toast);
-        shown_.insert(id);
+        shown_[id] = content.style;
     } catch (...) {
         Report(L"show");
     }

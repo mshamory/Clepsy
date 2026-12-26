@@ -1,6 +1,7 @@
 // Minimal self-contained test runner; swap for Catch2/GoogleTest once the
 // suite grows (see docs/PLAN.md, milestone M1).
 #include "core/Format.h"
+#include "core/RingStyle.h"
 #include "core/TimerEngine.h"
 #include "core/Wave.h"
 
@@ -331,6 +332,21 @@ std::vector<std::uint8_t> wav(std::uint16_t format, std::uint16_t channels, std:
 }
 
 } // namespace
+
+TEST(ring_style_in_do_not_disturb) {
+    using enum DoNotDisturb;
+    const RingStyle full{.sound = true, .popup = true, .insistent = true};
+    const RingStyle polite{.sound = true, .popup = true, .insistent = false};
+    const RingStyle held{.sound = false, .popup = false, .insistent = false};
+    // Allowed to break through: Do Not Disturb makes no difference.
+    for (auto dnd : {Unknown, Off, On}) CHECK(ring_style(TimerKind::Alarm, true, dnd) == full);
+    // Not allowed: held back only when Do Not Disturb is known to be on.
+    CHECK(ring_style(TimerKind::Alarm, false, Off) == full);
+    CHECK(ring_style(TimerKind::Alarm, false, On) == held);
+    CHECK(ring_style(TimerKind::Alarm, false, Unknown) == polite);
+    // Timers don't have the setting.
+    for (auto dnd : {Unknown, Off, On}) CHECK(ring_style(TimerKind::Countdown, false, dnd) == polite);
+}
 
 TEST(parse_wave_reads_pcm16_only) {
     auto file = wav(1, 2, 22050, 16, {1, -2, 3, -4});

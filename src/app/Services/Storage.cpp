@@ -120,6 +120,7 @@ std::optional<StateDto> Load() {
         s.settings.defaultSnoozeMinutes = static_cast<int>(GetInt(o, L"defaultSnoozeMinutes", 10));
         s.settings.closeToTray = GetBool(o, L"closeToTray", true);
         s.settings.wakeForAlarms = GetBool(o, L"wakeForAlarms", false);
+        s.settings.alarmsInDoNotDisturb = GetBool(o, L"alarmsInDoNotDisturb", false);
     }
     return s;
 }
@@ -180,6 +181,7 @@ void Save(StateDto const& s) {
     settings.SetNamedValue(L"defaultSnoozeMinutes", Num(s.settings.defaultSnoozeMinutes));
     settings.SetNamedValue(L"closeToTray", Bool(s.settings.closeToTray));
     settings.SetNamedValue(L"wakeForAlarms", Bool(s.settings.wakeForAlarms));
+    settings.SetNamedValue(L"alarmsInDoNotDisturb", Bool(s.settings.alarmsInDoNotDisturb));
     root.SetNamedValue(L"settings", settings);
 
     const std::string utf8 = winrt::to_string(root.Stringify());

@@ -45,6 +45,7 @@ struct SettingsDto {
     int defaultSnoozeMinutes = 10;
     bool closeToTray = true;
     bool wakeForAlarms = false;
+    bool alarmsInDoNotDisturb = false;
 };
 
 struct StateDto {
