@@ -41,5 +41,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Clepsy-${{ github.sha }}-x64
-          path: build/dist/*.zip
+          path: |
+            build/dist/*.zip
+            build/dist/*-setup.exe
           retention-days: 14

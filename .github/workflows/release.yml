@@ -34,6 +34,17 @@ jobs:
         shell: powershell
         run: ./scripts/build.ps1 -Configuration Release -Version ${{ steps.version.outputs.value }} -Package
 
+      # For submitting the release to winget by hand (see README); not part of the release.
+      - name: Write winget manifest
+        shell: powershell
+        run: ./scripts/winget-manifest.ps1 -Version ${{ steps.version.outputs.value }}
+
+      - name: Upload winget manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifest-${{ steps.version.outputs.value }}
+          path: build/dist/winget
+
       - name: Create GitHub release
         shell: pwsh
         env:
@@ -41,6 +52,7 @@ jobs:
         run: |
           $v = '${{ steps.version.outputs.value }}'
           gh release create '${{ github.ref_name }}' `
+            "build/dist/Clepsy-$v-x64-setup.exe" `
             "build/dist/Clepsy-$v-x64.zip" `
             "build/dist/Clepsy-$v-x64-symbols.zip" `
             --title "Clepsy $v" `

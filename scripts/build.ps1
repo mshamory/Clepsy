@@ -4,6 +4,7 @@
 #   .\scripts\build.ps1 -Configuration Release -Run      # Release build, then launch
 #   .\scripts\build.ps1 -Configuration Release -Version 1.2.3 -Package
 #                                                        # -> build\dist\Clepsy-1.2.3-x64.zip (+ symbols zip)
+#                                                        #    and Clepsy-1.2.3-x64-setup.exe (needs Inno Setup 6)
 param(
     [ValidateSet('Debug', 'Release')] [string] $Configuration = 'Debug',
     [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version,
@@ -19,6 +20,20 @@ function Invoke-Checked([string] $exe, [string[]] $arguments) {
     & $exe @arguments
     if ($LASTEXITCODE) { throw "$exe exited with code $LASTEXITCODE" }
 }
+
+# Inno Setup's compiler: on PATH, or where its installer puts it (for all users or just this one).
+function Find-InnoSetup {
+    $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    foreach ($base in ${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path $env:LOCALAPPDATA 'Programs')) {
+        $iscc = Join-Path $base 'Inno Setup 6\ISCC.exe'
+        if (Test-Path $iscc) { return $iscc }
+    }
+    throw 'Inno Setup 6 (ISCC.exe) not found; -Package needs it. Install it: winget install --id JRSoftware.InnoSetup --scope user'
+}
+
+# Fail before the build, not after it.
+if ($Package) { $iscc = Find-InnoSetup }
 
 Push-Location $root
 try {
@@ -55,7 +70,19 @@ try {
         Remove-Item $zip, $symbols -ErrorAction SilentlyContinue
         Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
         Compress-Archive -Path (Join-Path $out '*.pdb') -DestinationPath $symbols
+
+        # The installer, from the same files. Setup keeps the file list to clean up after updates.
+        $setup = "$stage-setup.exe"
+        $fileList = Join-Path $dist 'installed-files.txt'
+        Remove-Item $setup -ErrorAction SilentlyContinue
+        Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.FullName.Substring($stage.Length + 1) } |
+            Set-Content $fileList -Encoding UTF8
+        Invoke-Checked $iscc @('/Qp', "/DAppVersion=$Version", "/DStageDir=$stage", "/DFileList=$fileList",
+            "/DOutputDir=$dist", (Join-Path $root 'installer\Clepsy.iss'))
+
         Remove-Item $stage -Recurse -Force
+        Remove-Item $fileList
+        Write-Host "Packaged $setup"
         Write-Host "Packaged $zip"
         Write-Host "Packaged $symbols"
     }
