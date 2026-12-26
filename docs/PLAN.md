@@ -167,9 +167,10 @@ Clepsy/
 | M3 | Scheduling & power *(done)* | Waitable-timer scheduler (no polling), wake-from-sleep setting, `WM_TIMECHANGE`/time-zone/resume handling with missed alarms, zero wakeups while hidden. Measured by context switches of Clepsy's threads: hidden 0 per second idle and 0.1 with a countdown running (before: a 40 ms timer, always). |
 | M4 | Notifications & sound *(done)* | Toasts with Snooze (length picker), Dismiss and, for countdowns, +1 min through a COM activator, AUMID registered in HKCU. XAudio2 alarm playback with a volume ramp. Scheduled toasts ring after Clepsy quits. |
 | M5 | Media polish | Thumbnail rendering. FF/RW adjust. Media-etiquette pause/duck/resume. Media-keys setting. Now-playing monitor and strip with extrapolated position (§3.4). End-of-track sleep timer and track-bound countdowns. |
-| M6 | Ship | Done: installer, `Clepsy.exe --quit`, winget manifest script. Left: license, code signing, winget submission, crash reporting via minidumps, accessibility pass. MSIX if Clepsy goes to the Store. |
+| M6 | Ship | Done: installer, `Clepsy.exe --quit`, winget manifest script. Left: code signing, winget submission, crash reporting via minidumps, accessibility pass. MSIX if Clepsy goes to the Store. |
 
 ## 6. Open questions
-- License (MIT vs. Apache-2.0) and whether to publish to the Microsoft Store.
+- ~~License~~: decided, MIT.
+- Whether to publish to the Microsoft Store.
 - ~~Minimum OS~~: decided, Windows 10 (2004, build 19041) and Windows 11. Windows 11-only features need fallbacks: Mica falls back to acrylic, Segoe Fluent Icons to Segoe MDL2 Assets (every glyph Clepsy uses exists in both), Segoe UI Variable to Segoe UI. The C++ runtime is linked statically, so the release zip needs no VC++ Redistributable.
 - Bundled alarm sounds: commission or source CC0 sounds.

@@ -66,11 +66,11 @@ To offer a release through winget, download its installer and write the manifest
 
 ```powershell
 gh release download v0.2.0 --pattern *-setup.exe --dir build\dist
-.\scripts\winget-manifest.ps1 -Version 0.2.0 -License <SPDX id>
+.\scripts\winget-manifest.ps1 -Version 0.2.0
 winget validate build\dist\winget\manifests\m\mshamory\Clepsy\0.2.0
 ```
 
-Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) as a pull request. winget requires a license, and this repository doesn't have one yet: without `-License` the manifest holds the placeholder `TODO-CHOOSE-A-LICENSE`, which must not be submitted.
+Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) as a pull request.
 
 ## Layout
 
@@ -82,3 +82,7 @@ Then submit that folder to [microsoft/winget-pkgs](https://github.com/microsoft/
 | `src/app/Controls/` | `Glyph` (Segoe Fluent Icons by name), `ArcRing`, x:Bind helpers |
 | `src/app/Services/` | Storage, dialogs, alarm sounds, formatting, Clepsy's own media-flyout session |
 | `installer/` | Inno Setup script for the installer |
+
+## License
+
+[MIT](LICENSE). The packages also contain Microsoft libraries (Windows App SDK, WebView2, C++/WinRT) under their own licenses, which are in the package's `licenses` folder.

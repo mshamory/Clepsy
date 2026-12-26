@@ -1,14 +1,13 @@
 # Write the winget manifest for a release, to submit to microsoft/winget-pkgs.
 #
-#   .\scripts\winget-manifest.ps1 -Version 1.2.3 -License <SPDX id>
+#   .\scripts\winget-manifest.ps1 -Version 1.2.3
 #       -> build\dist\winget\manifests\m\mshamory\Clepsy\1.2.3\*.yaml
 #
 # The hash must be that of the installer users download, so run it on the installer from the
 # GitHub release: the release workflow does this. A local build has a different hash.
 param(
     [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version,
-    [string] $Installer, # default: build\dist\Clepsy-<version>-x64-setup.exe
-    [string] $License    # winget requires one, and the repository doesn't have a license yet
+    [string] $Installer # default: build\dist\Clepsy-<version>-x64-setup.exe
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -19,11 +18,6 @@ $schema = '1.10.0'
 if (-not $Installer) { $Installer = Join-Path $root "build\dist\Clepsy-$Version-x64-setup.exe" }
 if (-not (Test-Path $Installer)) { throw "Installer not found: $Installer" }
 $hash = (Get-FileHash $Installer -Algorithm SHA256).Hash
-
-if (-not $License) {
-    $License = 'TODO-CHOOSE-A-LICENSE'
-    Write-Warning "No -License given: the manifest says '$License'. Don't submit it to winget like that."
-}
 
 $out = Join-Path $root "build\dist\winget\manifests\m\mshamory\Clepsy\$Version"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
@@ -65,7 +59,8 @@ PublisherUrl: https://github.com/mshamory
 PublisherSupportUrl: $repo/issues
 PackageName: Clepsy
 PackageUrl: $repo
-License: $License
+License: MIT
+LicenseUrl: $repo/blob/v$Version/LICENSE
 ShortDescription: Alarms, countdowns and stopwatches that work with your media keys.
 Moniker: clepsy
 Tags:

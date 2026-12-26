@@ -65,6 +65,18 @@ try {
         Copy-Item (Join-Path $out '*') $stage -Recurse -Exclude $skip
         Get-ChildItem $stage -Recurse -File -Include $skip | Remove-Item
 
+        # Clepsy's license, and those of the Microsoft libraries in the package: WebView2 (BSD)
+        # and C++/WinRT (MIT) require it, and the Windows App SDK has its own terms.
+        Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
+        $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
+        $packages = ([xml](Get-Content (Join-Path $root 'src\app\packages.config'))).packages.package
+        foreach ($entry in @('Microsoft.WindowsAppSDK', 'license.txt'), @('Microsoft.WindowsAppSDK', 'NOTICE.txt'),
+            @('Microsoft.Web.WebView2', 'LICENSE.txt'), @('Microsoft.Web.WebView2', 'NOTICE.txt'), @('Microsoft.Windows.CppWinRT', 'LICENSE')) {
+            $id, $file = $entry
+            $packageVersion = ($packages | Where-Object id -eq $id).version
+            Copy-Item (Join-Path $root "packages\$id.$packageVersion\$file") (Join-Path $licenses "$id.$([IO.Path]::GetFileNameWithoutExtension($file)).txt")
+        }
+
         $zip = "$stage.zip"
         $symbols = Join-Path $dist "Clepsy-$Version-x64-symbols.zip"
         Remove-Item $zip, $symbols -ErrorAction SilentlyContinue
