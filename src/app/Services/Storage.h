@@ -24,7 +24,8 @@ struct AlarmDto {
     bool enabled = false;
     std::wstring sound;
     int snoozeMinutes = 10;
-    std::optional<std::int64_t> nextFire; // one-time alarms: when it was due
+    std::optional<std::int64_t> nextFire; // when it is due
+    bool snoozed = false;                 // nextFire is the end of a snooze
 };
 
 struct StopwatchDto {

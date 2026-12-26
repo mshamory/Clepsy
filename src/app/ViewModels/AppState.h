@@ -112,6 +112,8 @@ private:
     void UpdateMediaSession(clepsy::Instant now, bool force);
     void UpdateShell(clepsy::Instant now);
     void SyncNotifications();
+    // Clepsy is about to end: Windows rings what is still due (Notifications::HandOver).
+    void HandOverToWindows();
     void OnNotificationAction(clepsy::TimerId id, int action, int minutes);
     void AfterAlarmSilenced();
     int SnoozeMinutesFor(clepsy::TimerId id) const;

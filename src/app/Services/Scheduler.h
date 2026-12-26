@@ -16,7 +16,8 @@ namespace clepsy {
 // Create, use and destroy it on the UI thread; its callbacks run there too.
 class Scheduler {
 public:
-    enum class Change { Clock, TimeZone, Resume };
+    // SessionEnd: the user is signing out or shutting down; Clepsy is about to be ended.
+    enum class Change { Clock, TimeZone, Resume, SessionEnd };
 
     Scheduler(std::function<void()> wake, std::function<void(Change)> systemChanged);
     ~Scheduler();

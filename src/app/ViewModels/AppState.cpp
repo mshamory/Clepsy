@@ -191,6 +191,11 @@ void AppState::Load() {
         // A one-time alarm that came due while Clepsy was closed has passed.
         if (enabled && a.days == 0 && a.nextFire && *a.nextFire <= ToUnix(now.wall)) enabled = false;
         if (enabled) engine_.start(id, now);
+        if (enabled && a.snoozed && a.nextFire && *a.nextFire > ToUnix(now.wall)) {
+            clepsy::Timer* t = engine_.find(id); // still snoozed: ring when the snooze ends
+            t->nextFire = FromUnix(*a.nextFire);
+            t->snoozed = true;
+        }
         alarms_.Append(make<AlarmVm>(id, a.sound));
     }
 
@@ -245,6 +250,7 @@ void AppState::SaveNow() {
         d.sound = a->Sound();
         d.snoozeMinutes = static_cast<int>(timer->alarm.snooze.count());
         if (timer->nextFire) d.nextFire = ToUnix(*timer->nextFire);
+        d.snoozed = timer->snoozed && timer->state == clepsy::TimerState::Running;
         s.alarms.push_back(std::move(d));
     }
     for (auto const& vm : stopwatches_) {
@@ -423,7 +429,8 @@ void AppState::RefreshAlert() {
         next.title = hstring{label + L" \u00b7 " + clepsy::fmt::ClockText(ringing->alarm.hour, ringing->alarm.minute)};
         next.message = L"Alarm";
     }
-    clepsy::sounds::PlayLooping(sound);
+    // Alarms, which may be waking someone, start quietly; a finished timer is heard at once.
+    clepsy::sounds::PlayLooping(sound, ringing->kind == clepsy::TimerKind::Alarm);
     const bool changed = !alert_ || alert_->source != next.source || alert_->title != next.title;
     alert_ = next;
     if (changed) {
@@ -495,11 +502,46 @@ void AppState::OnNotificationAction(clepsy::TimerId id, int action, int minutes)
         else DismissAlarm(id);
         RefreshAlert();
         break;
+    case Action::AddMinute:
+        if (auto* tv = ringing ? FindTimer(id) : nullptr) {
+            tv->AddMinute();
+            RefreshAlert();
+        }
+        break;
     case Action::Open:
         if (OpenRequested) OpenRequested();
         break;
     }
     SyncNotifications();
+}
+
+namespace {
+
+// What a notification says about a timer or alarm.
+clepsy::Notifications::Content NotificationText(clepsy::Timer const& t, int snoozeMinutes) {
+    if (t.kind == clepsy::TimerKind::Countdown)
+        return {(t.label.empty() ? std::wstring{L"Timer"} : t.label) + L" is done",
+                L"Timer \u00b7 " + clepsy::fmt::Length(t.duration), snoozeMinutes, false};
+    return {(t.label.empty() ? std::wstring{L"Alarm"} : t.label) + L" \u00b7 " +
+                clepsy::fmt::ClockText(t.alarm.hour, t.alarm.minute),
+            L"Alarm", snoozeMinutes, true};
+}
+
+} // namespace
+
+void AppState::HandOverToWindows() {
+    if (!notifications_ || !notifications_->available()) return;
+    // Two weeks of a repeating alarm; the count bounds how long quitting can take.
+    constexpr auto kHorizon = days{14};
+    constexpr size_t kMaxRings = 200;
+    std::vector<clepsy::Notifications::Scheduled> upcoming;
+    for (auto const& ring : engine_.upcomingRings(clepsy::Instant::now(), kHorizon, kMaxRings)) {
+        const clepsy::Timer* t = engine_.find(ring.id);
+        const auto* a = FindAlarm(ring.id);
+        upcoming.push_back({ring.id, ring.at, NotificationText(*t, SnoozeMinutesFor(ring.id)),
+                            clepsy::sounds::EventUri(a ? a->Sound() : std::wstring{settings_->DefaultSound()})});
+    }
+    notifications_->HandOver(upcoming);
 }
 
 // A notification for each timer or alarm that rings, gone once it no longer does.
@@ -514,14 +556,8 @@ void AppState::SyncNotifications() {
     for (auto id : ringing) {
         if (notifications_->Showing(id)) continue;
         const clepsy::Timer* t = engine_.find(id);
-        std::wstring title, body;
-        if (t->kind == clepsy::TimerKind::Countdown) {
-            title = (t->label.empty() ? std::wstring{L"Timer"} : t->label) + L" is done";
-            body = L"Timer \u00b7 " + clepsy::fmt::Length(t->duration);
-        } else {
-            title = (t->label.empty() ? std::wstring{L"Alarm"} : t->label) + L" \u00b7 " +
-                    clepsy::fmt::ClockText(t->alarm.hour, t->alarm.minute);
-            body = L"Alarm";
+        auto content = NotificationText(*t, SnoozeMinutesFor(id));
+        if (content.alarm) {
             // What Clepsy is pausing for it (still "playing" while the pause is on its way).
             std::vector<std::wstring> apps;
             if (settings_->PauseMediaDuringAlarm())
@@ -535,10 +571,10 @@ void AppState::SyncNotifications() {
                 std::wstring names;
                 for (size_t i = 0; i < apps.size(); ++i)
                     names += (i == 0 ? L"" : i + 1 == apps.size() ? L" and " : L", ") + apps[i];
-                body += L"  \u00b7  " + names + L" paused, resumes when you dismiss";
+                content.body += L"  \u00b7  " + names + L" paused, resumes when you dismiss";
             }
         }
-        notifications_->Show(id, title, body, SnoozeMinutesFor(id));
+        notifications_->Show(id, content);
     }
 }
 
@@ -661,6 +697,11 @@ void AppState::Reschedule(clepsy::Instant now) {
 
 void AppState::OnSystemChange(int change) {
     using Change = clepsy::Scheduler::Change;
+    if (static_cast<Change>(change) == Change::SessionEnd) {
+        SaveNow();
+        HandOverToWindows();
+        return;
+    }
     const auto now = clepsy::Instant::now();
     const auto wallNow = std::chrono::system_clock::now();
 
@@ -869,6 +910,8 @@ std::wstring MenuText(std::wstring text) {
 
 void AppState::Shutdown() {
     scheduler_.reset();
+    clepsy::sounds::Stop();
+    HandOverToWindows();
     notifications_.reset();
     tray_.reset();
     taskbar_.Show(clepsy::TaskbarProgress::State::None, 0);

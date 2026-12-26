@@ -2,6 +2,7 @@
 // suite grows (see docs/PLAN.md, milestone M1).
 #include "core/Format.h"
 #include "core/TimerEngine.h"
+#include "core/Wave.h"
 
 #include <cstdio>
 #include <functional>
@@ -237,6 +238,130 @@ TEST(lap_while_paused_and_restore) {
     RunClock c;
     c.restore(90s, true, now.steady);
     CHECK(c.elapsed(now.steady + 10s) == 100s);
+}
+
+TEST(upcoming_rings_cover_countdowns_and_repeats) {
+    TimerEngine e(utc());
+    auto now = t0(); // Thu 08:00
+    auto tea = e.addCountdown(L"Tea", 3min + 200ms);
+    auto paused = e.addCountdown(L"paused", 5min);
+    e.addCountdown(L"idle", 5min);
+    auto sw = e.addStopwatch(L"sw");
+    auto daily = e.addAlarm(L"daily", {.hour = 9, .minute = 0, .weekdays = 0x7f});
+    auto once = e.addAlarm(L"once", {.hour = 10, .minute = 0});
+    e.addAlarm(L"off", {.hour = 11, .minute = 0});
+    for (auto id : {tea, paused, sw, daily, once}) e.start(id, now);
+    e.pause(paused, now + 1s);
+
+    auto rings = e.upcomingRings(now, 48h, 100);
+    const auto day = sys_days{2026y / December / 17};
+    CHECK(rings.size() == 4);
+    CHECK(rings[0].id == tea && rings[0].at == now.wall + 181s); // never early
+    CHECK(rings[1].id == daily && rings[1].at == day + 9h);
+    CHECK(rings[2].id == once && rings[2].at == day + 10h);
+    CHECK(rings[3].id == daily && rings[3].at == day + 24h + 9h);
+
+    CHECK(e.upcomingRings(now, 48h, 2).size() == 2); // the soonest ones
+    CHECK(e.upcomingRings(now, 1min, 100).empty());
+}
+
+TEST(upcoming_rings_with_snooze_and_ringing) {
+    TimerEngine e(utc());
+    auto now = t0(); // Thu 08:00
+    auto daily = e.addAlarm(L"daily", {.hour = 8, .minute = 1, .weekdays = 0x7f});
+    auto once = e.addAlarm(L"once", {.hour = 8, .minute = 1});
+    e.start(daily, now);
+    e.start(once, now);
+    e.tick(now + 1min);
+    const auto due = sys_days{2026y / December / 17} + 8h + 1min;
+
+    // Both ringing: only the repeating one has another occurrence.
+    auto rings = e.upcomingRings(now + 1min, 24h, 100);
+    CHECK(rings.size() == 1 && rings[0].id == daily && rings[0].at == due + 24h);
+
+    // Snoozed: the snooze first, then the normal schedule.
+    e.snooze(daily, now + 1min, 10min);
+    e.dismiss(once, now + 1min);
+    rings = e.upcomingRings(now + 1min, 24h, 100);
+    CHECK(rings.size() == 2 && rings[0].at == due + 10min && rings[1].at == due + 24h);
+}
+
+TEST(upcoming_rings_follow_dst) {
+    TimerEngine e(locate_zone("America/New_York"));
+    Instant now{SteadyClock::time_point{} + 1000h, sys_days{2027y / March / 13} + 13h}; // Sat 08:00 EST
+    auto id = e.addAlarm(L"nine", {.hour = 9, .minute = 0, .weekdays = 0x7f});
+    e.start(id, now);
+    auto rings = e.upcomingRings(now, 47h, 100); // Monday's is exactly 48 h away
+    CHECK(rings.size() == 2);
+    CHECK(rings[0].at == sys_days{2027y / March / 13} + 14h); // 09:00 EST
+    CHECK(rings[1].at == sys_days{2027y / March / 14} + 13h); // 09:00 EDT
+}
+
+namespace {
+
+// A WAV file with an extra odd-sized chunk before the samples.
+std::vector<std::uint8_t> wav(std::uint16_t format, std::uint16_t channels, std::uint32_t rate, std::uint16_t bits,
+                              std::vector<std::int16_t> const& samples) {
+    std::vector<std::uint8_t> f;
+    auto put = [&](const void* p, std::size_t n) {
+        const auto* b = static_cast<const std::uint8_t*>(p);
+        f.insert(f.end(), b, b + n);
+    };
+    auto u16 = [&](std::uint16_t v) { put(&v, 2); };
+    auto u32 = [&](std::uint32_t v) { put(&v, 4); };
+    const auto bytes = static_cast<std::uint32_t>(samples.size() * 2);
+    put("RIFF", 4);
+    u32(4 + 24 + 12 + 8 + bytes);
+    put("WAVE", 4);
+    put("fmt ", 4);
+    u32(16);
+    u16(format);
+    u16(channels);
+    u32(rate);
+    u32(rate * channels * bits / 8);
+    u16(static_cast<std::uint16_t>(channels * bits / 8));
+    u16(bits);
+    put("LIST", 4);
+    u32(3);
+    put("abc", 4); // 3 bytes and a pad byte
+    put("data", 4);
+    u32(bytes);
+    put(samples.data(), bytes);
+    return f;
+}
+
+} // namespace
+
+TEST(parse_wave_reads_pcm16_only) {
+    auto file = wav(1, 2, 22050, 16, {1, -2, 3, -4});
+    auto w = parse_wave(file);
+    CHECK(w && w->channels == 2 && w->sampleRate == 22050 && w->frames() == 2);
+    CHECK(w && w->samples == std::vector<std::int16_t>({1, -2, 3, -4}));
+
+    file.resize(file.size() - 3); // cut off: whole frames only
+    w = parse_wave(file);
+    CHECK(w && w->frames() == 1);
+
+    CHECK(!parse_wave(wav(3, 2, 22050, 16, {1, 2}))); // float
+    CHECK(!parse_wave(wav(1, 1, 22050, 8, {1, 2})));  // 8-bit
+    CHECK(!parse_wave(wav(1, 0, 22050, 16, {1, 2}))); // no channels
+    CHECK(!parse_wave(wav(1, 2, 22050, 16, {})));     // no samples
+    CHECK(!parse_wave({}));
+    file = wav(1, 2, 22050, 16, {1, 2});
+    for (std::size_t n = 0; n <= 56; ++n) CHECK(!parse_wave(std::span{file}.first(n))); // cut in the headers
+}
+
+TEST(fade_in_rises_and_ends_on_a_whole_loop) {
+    Wave w{.channels = 2, .sampleRate = 1000, .samples = std::vector<std::int16_t>(300 * 2, 10000)}; // 300 ms
+    auto f = fade_in(w, 1000ms, 0.1);
+    CHECK(f.size() == 1200 * 2); // four loops cover a second
+    CHECK(f[0] == 1000 && f[1] == 1000);
+    bool rising = true;
+    for (std::size_t i = 2; i < f.size(); ++i) rising = rising && f[i] >= f[i - 2];
+    CHECK(rising);
+    CHECK(f[990 * 2] < 10000 && f[1000 * 2] == 10000 && f.back() == 10000);
+    CHECK(fade_in(w, 0ms, 0.1).empty());
+    CHECK(fade_in(Wave{}, 1s, 0.1).empty());
 }
 
 TEST(format) {

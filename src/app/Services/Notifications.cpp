@@ -7,6 +7,8 @@
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.UI.Notifications.h>
 
+#include <thread>
+
 using namespace winrt;
 using namespace winrt::Windows::UI::Notifications;
 
@@ -17,6 +19,7 @@ namespace {
 // Must match SetCurrentProcessExplicitAppUserModelID in main.cpp.
 constexpr wchar_t kAumid[] = L"Clepsy.Clepsy";
 constexpr wchar_t kGroup[] = L"ringing";
+constexpr wchar_t kScheduledGroup[] = L"closed"; // shown by Windows while Clepsy isn't running
 // The COM class Windows calls when a notification or one of its buttons is clicked.
 constexpr GUID kActivatorClsid = {0x8caa5f85, 0x5bb0, 0x4a8d, {0xba, 0xb3, 0x5e, 0x78, 0xc2, 0xc0, 0x9b, 0x26}};
 constexpr wchar_t kActivatorClsidText[] = L"{8CAA5F85-5BB0-4A8D-BAB3-5E78C2C09B26}";
@@ -131,6 +134,61 @@ std::wstring SnoozeInput(int minutes) {
     return xml + L"</input>";
 }
 
+std::wstring ToastXml(TimerId id, Notifications::Content const& c, std::wstring const& audio, std::wstring const& buttons) {
+    // Both scenarios keep the toast on screen until it is answered; "reminder" needs
+    // a button that doesn't open the app for that (activationType background or system).
+    return std::format(LR"(<toast scenario="{}" launch="action=open&amp;id={}">)"
+                       LR"(<visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>)"
+                       LR"({}<actions>{}{}</actions></toast>)",
+                       c.alarm ? L"alarm" : L"reminder", id, Xml(c.title), Xml(c.body), audio, SnoozeInput(c.snoozeMinutes),
+                       buttons);
+}
+
+Windows::Data::Xml::Dom::XmlDocument Document(std::wstring const& xml) {
+    Windows::Data::Xml::Dom::XmlDocument doc;
+    doc.LoadXml(xml);
+    return doc;
+}
+
+// Scheduled toasts carry their time in the tag, "1798200000-5".
+std::wstring ScheduledTag(WallTime at, TimerId id) { return std::format(L"{}-{}", at.time_since_epoch().count(), id); }
+
+void CancelScheduled(ToastNotifier const& notifier) {
+    try {
+        for (auto const& toast : notifier.GetScheduledToastNotifications()) {
+            if (toast.Group() != kScheduledGroup) continue;
+            // One the user snoozed on the notification is due at another time than its tag
+            // says. Clepsy doesn't know about that snooze, so leave it to Windows.
+            const auto at = std::chrono::floor<std::chrono::seconds>(clock::to_sys(toast.DeliveryTime()));
+            if (std::wstring_view{toast.Tag()}.starts_with(std::format(L"{}-", at.time_since_epoch().count())))
+                notifier.RemoveFromSchedule(toast);
+        }
+    } catch (...) {
+        Report(L"cancel scheduled");
+    }
+}
+
+void Schedule(ToastNotifier const& notifier, std::vector<Notifications::Scheduled> const& upcoming) {
+    // Windows refuses times that have passed.
+    const WallTime soonest = Instant::now().wall + std::chrono::seconds{2};
+    for (auto const& s : upcoming) {
+        try {
+            const WallTime at = std::max(s.at, soonest);
+            // Windows does the snoozing and dismissing: Clepsy needn't start for it.
+            ScheduledToastNotification toast{
+                Document(ToastXml(s.id, s.content, std::format(LR"(<audio src="{}" loop="true"/>)", Xml(s.soundUri)),
+                                  LR"(<action content="Snooze" arguments="snooze" hint-inputId="snooze" activationType="system"/>)"
+                                  LR"(<action content="Dismiss" arguments="dismiss" activationType="system"/>)")),
+                clock::from_sys(at)};
+            toast.Tag(ScheduledTag(at, s.id));
+            toast.Group(kScheduledGroup);
+            notifier.AddToSchedule(toast);
+        } catch (...) {
+            Report(L"schedule");
+        }
+    }
+}
+
 } // namespace
 
 struct Notifications::Impl {
@@ -147,7 +205,10 @@ Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Han
         // once Clepsy is shutting down (the weak handler has expired).
         impl_->handler = std::make_shared<ClickHandler>([this](std::wstring_view args, int minutes) {
             auto [action, id] = Parse(args);
-            const Action kind = action == L"snooze" ? Action::Snooze : action == L"dismiss" ? Action::Dismiss : Action::Open;
+            const Action kind = action == L"snooze"      ? Action::Snooze
+                                : action == L"dismiss"   ? Action::Dismiss
+                                : action == L"addminute" ? Action::AddMinute
+                                                         : Action::Open;
             std::weak_ptr<ClickHandler> alive = impl_->handler;
             ui_.TryEnqueue([this, alive, id, kind, minutes] {
                 if (alive.lock()) onAction_(id, kind, minutes);
@@ -157,6 +218,7 @@ Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Han
                                             CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &impl_->cookie));
         impl_->notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
         available_ = true;
+        CancelScheduled(impl_->notifier);
     } catch (...) {
         Report(L"register");
         available_ = false;
@@ -166,29 +228,44 @@ Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Han
 Notifications::~Notifications() {
     impl_->handler.reset();
     if (impl_->cookie) CoRevokeClassObject(impl_->cookie);
-    if (!available_) return;
-    try {
-        ToastNotificationManager::History().Clear(kAumid);
-    } catch (...) {
-    }
 }
 
-void Notifications::Show(TimerId id, std::wstring const& title, std::wstring const& body, int snoozeMinutes) {
+void Notifications::HandOver(std::vector<Scheduled> const& upcoming) {
+    if (!available_) return;
+    shown_.clear();
+    // On a worker thread, waited for: when Windows ends the session this runs inside
+    // WM_ENDSESSION, sent from another process, and COM refuses calls out of a thread
+    // that is handling such a message (RPC_E_CANTCALLOUT_ININPUTSYNCCALL).
+    std::thread([&upcoming] {
+        try {
+            init_apartment();
+            {
+                auto notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
+                try {
+                    ToastNotificationManager::History().Clear(kAumid);
+                } catch (...) {
+                }
+                CancelScheduled(notifier);
+                Schedule(notifier, upcoming);
+            }
+            uninit_apartment();
+        } catch (...) {
+            Report(L"hand over");
+        }
+    }).join();
+}
+
+void Notifications::Show(TimerId id, Content const& content) {
     if (!available_) return;
     try {
-        // scenario="alarm": stays on screen until answered. Silent: Clepsy plays the sound.
-        const std::wstring xml = std::format(
-            LR"(<toast scenario="alarm" launch="action=open&amp;id={0}">)"
-            LR"(<visual><binding template="ToastGeneric"><text>{1}</text><text>{2}</text></binding></visual>)"
-            LR"(<audio silent="true"/>)"
-            LR"(<actions>{3})"
-            LR"(<action content="Snooze" arguments="action=snooze&amp;id={0}" activationType="foreground"/>)"
-            LR"(<action content="Dismiss" arguments="action=dismiss&amp;id={0}" activationType="foreground"/>)"
-            LR"(</actions></toast>)",
-            id, Xml(title), Xml(body), SnoozeInput(snoozeMinutes));
-        Windows::Data::Xml::Dom::XmlDocument doc;
-        doc.LoadXml(xml);
-        ToastNotification toast{doc};
+        auto button = [id](wchar_t const* text, wchar_t const* action) {
+            return std::format(LR"(<action content="{}" arguments="action={}&amp;id={}" activationType="background"/>)", text,
+                               action, id);
+        };
+        ToastNotification toast{Document(ToastXml(id, content, LR"(<audio silent="true"/>)",
+                                                  button(L"Snooze", L"snooze") +
+                                                      (content.alarm ? L"" : button(L"+1 min", L"addminute")) +
+                                                      button(L"Dismiss", L"dismiss")))};
         toast.Tag(to_hstring(id));
         toast.Group(kGroup);
         impl_->notifier.Show(toast);

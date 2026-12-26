@@ -95,6 +95,7 @@ std::optional<StateDto> Load() {
         a.sound = GetStr(o, L"sound", L"Alarm");
         a.snoozeMinutes = static_cast<int>(GetInt(o, L"snoozeMinutes", 10));
         a.nextFire = GetOptInt(o, L"nextFire");
+        a.snoozed = GetBool(o, L"snoozed", false);
         s.alarms.push_back(std::move(a));
     }
     for (auto const& v : GetArray(root, L"stopwatches")) {
@@ -151,6 +152,7 @@ void Save(StateDto const& s) {
         o.SetNamedValue(L"sound", Str(a.sound));
         o.SetNamedValue(L"snoozeMinutes", Num(a.snoozeMinutes));
         if (a.nextFire) o.SetNamedValue(L"nextFire", Num(*a.nextFire));
+        if (a.snoozed) o.SetNamedValue(L"snoozed", Bool(true));
         alarms.Append(o);
     }
     root.SetNamedValue(L"alarms", alarms);

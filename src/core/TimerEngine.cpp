@@ -238,6 +238,31 @@ std::optional<WallTime> TimerEngine::nextAlarmFire() const {
     return best;
 }
 
+std::vector<UpcomingRing> TimerEngine::upcomingRings(Instant now, Duration horizon, std::size_t limit) const {
+    using std::chrono::seconds;
+    const WallTime end = now.wall + duration_cast<seconds>(horizon);
+    std::vector<UpcomingRing> rings;
+    for (const Timer& t : timers_) {
+        if (t.kind == TimerKind::Countdown && t.state == TimerState::Running) {
+            const WallTime at = now.wall + std::chrono::ceil<seconds>(displayValue(t, now));
+            if (at <= end) rings.push_back({t.id, at});
+        } else if (t.kind == TimerKind::Alarm) {
+            // Ringing now: quitting answers it, so only a repeating alarm rings again.
+            std::optional<WallTime> at;
+            if (t.state == TimerState::Running) at = t.nextFire;
+            else if (t.state == TimerState::Ringing && t.alarm.weekdays != 0) at = next_occurrence(t.alarm, now.wall, tz_);
+            for (std::size_t n = 0; at && *at <= end && n < limit; ++n) {
+                rings.push_back({t.id, *at});
+                if (t.alarm.weekdays == 0) break;
+                at = next_occurrence(t.alarm, *at, tz_);
+            }
+        }
+    }
+    std::ranges::stable_sort(rings, {}, &UpcomingRing::at);
+    if (rings.size() > limit) rings.resize(limit);
+    return rings;
+}
+
 std::optional<TimerId> TimerEngine::primary(Instant now) const {
     const Timer* best = nullptr;
     auto rank = [](const Timer& t) {
