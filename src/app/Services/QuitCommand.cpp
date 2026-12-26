@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "QuitCommand.h"
 
+#include "Identity.h"
+
 #include <shellapi.h>
 
 using namespace winrt;
@@ -28,7 +30,7 @@ int Run() {
     // meanwhile never hands its launch to this short-lived process.
     AppInstance running{nullptr};
     for (auto const& instance : AppInstance::GetInstances())
-        if (instance.Key() == kInstanceKey) running = instance;
+        if (instance.Key() == identity::InstanceKey()) running = instance;
     if (!running) return 0;
 
     handle process{OpenProcess(SYNCHRONIZE, FALSE, running.ProcessId())};

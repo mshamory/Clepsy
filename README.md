@@ -11,7 +11,7 @@ Written in C++20 with WinUI 3 (Windows App SDK, C++/WinRT). See [docs/PLAN.md](d
 Each [release](https://github.com/mshamory/clepsy/releases) has two downloads for 64-bit Windows:
 
 - **`Clepsy-<version>-x64-setup.exe`** installs Clepsy for you only, in `%LOCALAPPDATA%\Programs\Clepsy`, without admin rights. Run a newer one to update: it quits the installed Clepsy first if it is running, which saves its state. `/VERYSILENT` installs without any windows, and doesn't start Clepsy afterwards.
-- **`Clepsy-<version>-x64.zip`** is the portable version: unzip it anywhere and run `Clepsy.exe`.
+- **`Clepsy-<version>-x64.zip`** is the portable version: unzip it anywhere and run `Clepsy.exe`. If the Start menu has no working Clepsy shortcut, it adds one for this copy: Windows takes the app's name in the media flyout from there and would otherwise say "Unknown app". If you delete the portable copy, delete that shortcut too.
 
 Both keep your timers, alarms and settings in `%LOCALAPPDATA%\Clepsy`. Uninstalling asks whether to delete them, and a silent uninstall keeps them; either way nothing rings any more. The downloads aren't signed yet, so Windows SmartScreen may warn about them.
 
@@ -36,6 +36,8 @@ Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit 
 ```
 
 `-Package` writes `build\dist\Clepsy-<version>-x64-setup.exe` (the installer, from `installer\Clepsy.iss`), `…-x64.zip` (the app) and `…-symbols.zip` (the `.pdb`). `-SkipTests` skips the unit tests.
+
+To try a build without touching your own timers, set `CLEPSY_TEST_PROFILE` to `1` before starting it. That copy is called "Clepsy Test", keeps its state in `%LOCALAPPDATA%\Clepsy Test` and has its own notifications and Start menu shortcut, so it can run beside your Clepsy if it is in another folder.
 
 If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
 

@@ -49,7 +49,8 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 Source: "{#FileList}"; DestDir: "{app}"; DestName: "installed-files.txt"; Flags: ignoreversion
 
 [Icons]
-; The identity and the COM class are the ones in src\app\Services\Notifications.cpp.
+; The identity and the COM class are the ones in src\app\Services\Identity.cpp. Clepsy makes the
+; same Start menu shortcut itself if there is none (src\app\Services\StartMenu.cpp).
 Name: "{userprograms}\Clepsy"; Filename: "{app}\Clepsy.exe"; AppUserModelID: "Clepsy.Clepsy"; AppUserModelToastActivatorCLSID: "8CAA5F85-5BB0-4A8D-BAB3-5E78C2C09B26"
 Name: "{userdesktop}\Clepsy"; Filename: "{app}\Clepsy.exe"; AppUserModelID: "Clepsy.Clepsy"; AppUserModelToastActivatorCLSID: "8CAA5F85-5BB0-4A8D-BAB3-5E78C2C09B26"; Tasks: desktopicon
 

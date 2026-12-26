@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Notifications.h"
 
+#include "Identity.h"
 #include "Shell.h"
 
 #include <notificationactivationcallback.h>
@@ -16,13 +17,8 @@ namespace clepsy {
 
 namespace {
 
-// Must match SetCurrentProcessExplicitAppUserModelID in main.cpp.
-constexpr wchar_t kAumid[] = L"Clepsy.Clepsy";
 constexpr wchar_t kGroup[] = L"ringing";
 constexpr wchar_t kScheduledGroup[] = L"closed"; // shown by Windows while Clepsy isn't running
-// The COM class Windows calls when a notification or one of its buttons is clicked.
-constexpr GUID kActivatorClsid = {0x8caa5f85, 0x5bb0, 0x4a8d, {0xba, 0xb3, 0x5e, 0x78, 0xc2, 0xc0, 0x9b, 0x26}};
-constexpr wchar_t kActivatorClsidText[] = L"{8CAA5F85-5BB0-4A8D-BAB3-5E78C2C09B26}";
 
 void Report(wchar_t const* where) {
     std::wstring text = std::wstring{L"Clepsy notifications: "} + where;
@@ -42,14 +38,14 @@ bool SetValue(std::wstring const& key, wchar_t const* name, std::wstring const& 
 }
 
 // An unpackaged app tells Windows its notification name, icon and activator
-// in the current user's registry (no admin rights, no Start menu shortcut).
+// in the current user's registry (no admin rights). The media flyout doesn't read this: see StartMenu.h.
 bool RegisterIdentity() {
     wchar_t exe[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    const std::wstring app = std::wstring{L"Software\\Classes\\AppUserModelId\\"} + kAumid;
-    const std::wstring server = std::wstring{L"Software\\Classes\\CLSID\\"} + kActivatorClsidText + L"\\LocalServer32";
-    return SetValue(app, L"DisplayName", L"Clepsy") && SetValue(app, L"IconUri", shell::BesideExe(L"Assets\\AppIcon.png")) &&
-           SetValue(app, L"CustomActivator", kActivatorClsidText) &&
+    const std::wstring app = std::wstring{L"Software\\Classes\\AppUserModelId\\"} + identity::Aumid();
+    const std::wstring server = std::wstring{L"Software\\Classes\\CLSID\\"} + identity::ActivatorClsidText() + L"\\LocalServer32";
+    return SetValue(app, L"DisplayName", identity::DisplayName()) && SetValue(app, L"IconUri", shell::BesideExe(L"Assets\\AppIcon.png")) &&
+           SetValue(app, L"CustomActivator", identity::ActivatorClsidText()) &&
            // If a notification outlives Clepsy (a crash), clicking it starts Clepsy.
            SetValue(server, nullptr, std::format(L"\"{}\"", exe));
 }
@@ -227,9 +223,9 @@ Notifications::Notifications(Microsoft::UI::Dispatching::DispatcherQueue ui, Han
                 if (alive.lock()) onAction_(id, kind, minutes);
             });
         });
-        check_hresult(CoRegisterClassObject(kActivatorClsid, make<ActivatorFactory>(impl_->handler).as<IUnknown>().get(),
+        check_hresult(CoRegisterClassObject(identity::ActivatorClsid(), make<ActivatorFactory>(impl_->handler).as<IUnknown>().get(),
                                             CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &impl_->cookie));
-        impl_->notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
+        impl_->notifier = ToastNotificationManager::CreateToastNotifier(identity::Aumid());
         available_ = true;
         CancelScheduled(impl_->notifier);
     } catch (...) {
@@ -270,9 +266,9 @@ void Notifications::HandOver(std::vector<Scheduled> const& upcoming) {
         try {
             init_apartment();
             {
-                auto notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
+                auto notifier = ToastNotificationManager::CreateToastNotifier(identity::Aumid());
                 try {
-                    ToastNotificationManager::History().Clear(kAumid);
+                    ToastNotificationManager::History().Clear(identity::Aumid());
                 } catch (...) {
                 }
                 CancelScheduled(notifier);
@@ -287,9 +283,9 @@ void Notifications::HandOver(std::vector<Scheduled> const& upcoming) {
 
 bool Notifications::ClearAll() {
     try {
-        auto notifier = ToastNotificationManager::CreateToastNotifier(kAumid);
+        auto notifier = ToastNotificationManager::CreateToastNotifier(identity::Aumid());
         for (auto const& toast : notifier.GetScheduledToastNotifications()) notifier.RemoveFromSchedule(toast);
-        ToastNotificationManager::History().Clear(kAumid);
+        ToastNotificationManager::History().Clear(identity::Aumid());
         return true;
     } catch (...) {
         Report(L"clear all");
@@ -313,7 +309,7 @@ void Notifications::Show(TimerId id, Content const& content) {
         toast.SuppressPopup(!content.style.popup);
         // Replacing one that is on screen with a quiet one would leave it there.
         if (const auto it = shown_.find(id); it != shown_.end() && it->second.popup && !content.style.popup)
-            ToastNotificationManager::History().Remove(to_hstring(id), kGroup, kAumid);
+            ToastNotificationManager::History().Remove(to_hstring(id), kGroup, identity::Aumid());
         impl_->notifier.Show(toast);
         shown_[id] = content.style;
     } catch (...) {
@@ -324,7 +320,7 @@ void Notifications::Show(TimerId id, Content const& content) {
 void Notifications::Remove(TimerId id) {
     if (!shown_.erase(id) || !available_) return;
     try {
-        ToastNotificationManager::History().Remove(to_hstring(id), kGroup, kAumid);
+        ToastNotificationManager::History().Remove(to_hstring(id), kGroup, identity::Aumid());
     } catch (...) {
     }
 }

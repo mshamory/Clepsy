@@ -3,9 +3,6 @@
 // `Clepsy.exe --quit`: ask the running Clepsy to save and exit, for installers and scripts.
 namespace clepsy::quit_command {
 
-// The AppInstance key of the one running Clepsy (main.cpp registers it).
-constexpr wchar_t kInstanceKey[] = L"Clepsy.Main";
-
 constexpr wchar_t kArgument[] = L"--quit";
 
 // Whether a command line contains `argument`.

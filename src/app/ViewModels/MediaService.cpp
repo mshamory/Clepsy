@@ -5,6 +5,7 @@
 #endif
 
 #include "MediaSessionVm.h"
+#include "Services/Identity.h"
 
 using namespace winrt::Windows::Media::Control;
 
@@ -20,7 +21,7 @@ bool IsOwnSession(GlobalSystemMediaTransportControlsSession const& s) {
         return id.size() >= suffix.size() &&
                _wcsicmp(id.c_str() + id.size() - suffix.size(), std::wstring(suffix).c_str()) == 0;
     };
-    return id == L"Clepsy.Clepsy" || endsWith(L"Clepsy.exe");
+    return id == clepsy::identity::Aumid() || endsWith(L"Clepsy.exe");
 }
 
 } // namespace

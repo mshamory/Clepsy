@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "Storage.h"
 
+#include "Identity.h"
+
 #include <shlobj_core.h>
 
 #include <fstream>
@@ -16,7 +18,7 @@ std::wstring Folder() {
     PWSTR path = nullptr;
     std::wstring folder;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &path))) {
-        folder = std::wstring(path) + L"\\Clepsy";
+        folder = std::wstring(path) + L"\\" + identity::DataFolder();
         CoTaskMemFree(path);
         CreateDirectoryW(folder.c_str(), nullptr);
     }

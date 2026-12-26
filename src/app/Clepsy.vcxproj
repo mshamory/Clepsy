@@ -183,9 +183,11 @@
     <ClInclude Include="ViewModels\TimerVm.h" />
     <ClInclude Include="Services\Dialogs.h" />
     <ClInclude Include="Services\Fmt.h" />
+    <ClInclude Include="Services\Identity.h" />
     <ClInclude Include="Services\MediaSession.h" />
     <ClInclude Include="Services\QuitCommand.h" />
     <ClInclude Include="Services\Sounds.h" />
+    <ClInclude Include="Services\StartMenu.h" />
     <ClInclude Include="Services\Storage.h" />
     <ClInclude Include="Services\Notifications.h" />
     <ClInclude Include="Services\Scheduler.h" />
@@ -223,9 +225,11 @@
     <ClCompile Include="ViewModels\TimerVm.cpp" />
     <ClCompile Include="Services\Dialogs.cpp" />
     <ClCompile Include="Services\Fmt.cpp" />
+    <ClCompile Include="Services\Identity.cpp" />
     <ClCompile Include="Services\MediaSession.cpp" />
     <ClCompile Include="Services\QuitCommand.cpp" />
     <ClCompile Include="Services\Sounds.cpp" />
+    <ClCompile Include="Services\StartMenu.cpp" />
     <ClCompile Include="Services\Storage.cpp" />
     <ClCompile Include="Services\Notifications.cpp" />
     <ClCompile Include="Services\Scheduler.cpp" />
