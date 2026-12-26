@@ -108,6 +108,7 @@ void MediaService::Sync() {
             if (self && session && self->PlayingChanged) self->PlayingChanged(session);
         };
         sessions_.Append(projected);
+        if (projected.IsPlaying() && PlayingAppeared) PlayingAppeared();
     }
     Raise(L"SessionCount");
     Raise(L"SummaryText");

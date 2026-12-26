@@ -12,6 +12,7 @@ namespace clepsy::storage {
 struct TimerDto {
     std::wstring name;
     std::int64_t durationMs = 0;
+    std::optional<std::int64_t> stretchedMs; // this run's length, if +1 min or a snooze changed it
     std::wstring state; // ready | running | paused | done
     std::int64_t elapsedMs = 0;
     std::optional<std::int64_t> doneAt;

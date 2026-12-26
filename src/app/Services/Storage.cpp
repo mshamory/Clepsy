@@ -82,8 +82,8 @@ std::optional<StateDto> Load() {
     for (auto const& v : GetArray(root, L"timers")) {
         if (v.ValueType() != JsonValueType::Object) continue;
         auto o = v.GetObject();
-        s.timers.push_back({GetStr(o, L"name", L"Timer"), GetInt(o, L"durationMs"), GetStr(o, L"state", L"ready"),
-                            GetInt(o, L"elapsedMs"), GetOptInt(o, L"doneAt")});
+        s.timers.push_back({GetStr(o, L"name", L"Timer"), GetInt(o, L"durationMs"), GetOptInt(o, L"stretchedMs"),
+                            GetStr(o, L"state", L"ready"), GetInt(o, L"elapsedMs"), GetOptInt(o, L"doneAt")});
     }
     for (auto const& v : GetArray(root, L"alarms")) {
         if (v.ValueType() != JsonValueType::Object) continue;
@@ -137,6 +137,7 @@ void Save(StateDto const& s) {
         JsonObject o;
         o.SetNamedValue(L"name", Str(t.name));
         o.SetNamedValue(L"durationMs", Num(t.durationMs));
+        if (t.stretchedMs) o.SetNamedValue(L"stretchedMs", Num(*t.stretchedMs));
         o.SetNamedValue(L"state", Str(t.state));
         o.SetNamedValue(L"elapsedMs", Num(t.elapsedMs));
         if (t.doneAt) o.SetNamedValue(L"doneAt", Num(*t.doneAt));

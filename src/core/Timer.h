@@ -58,11 +58,15 @@ struct Timer {
     std::wstring label;
 
     RunClock clock;                 // countdown + stopwatch
-    Duration duration{};            // countdown target
+    Duration duration{};            // countdown: its own length, which only editing changes
+    std::optional<Duration> stretched; // countdown: this run's length, if +1 min or a snooze changed it
     std::vector<Duration> laps;     // stopwatch lap split times (cumulative)
     AlarmSpec alarm;                // alarm
     std::optional<WallTime> nextFire; // alarm: armed fire time (incl. snooze)
     bool snoozed = false;             // alarm: nextFire is a snooze, not the schedule
+
+    // Countdown: how long this run takes from start to ring.
+    [[nodiscard]] Duration runLength() const { return stretched.value_or(duration); }
 };
 
 } // namespace clepsy

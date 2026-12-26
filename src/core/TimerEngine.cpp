@@ -70,8 +70,10 @@ void TimerEngine::start(TimerId id, Instant now) {
         t->nextFire = next_occurrence(t->alarm, now.wall, tz_);
         t->snoozed = false;
     } else {
-        if (t->kind == TimerKind::Countdown && t->clock.elapsed(now.steady) >= t->duration)
+        if (t->kind == TimerKind::Countdown && t->clock.elapsed(now.steady) >= t->runLength()) {
             t->clock.reset(); // restarting a finished countdown starts over
+            t->stretched.reset();
+        }
         t->clock.start(now.steady);
     }
     t->state = TimerState::Running;
@@ -104,6 +106,7 @@ void TimerEngine::reset(TimerId id) {
     Timer* t = find(id);
     if (!t) return;
     t->clock.reset();
+    t->stretched.reset();
     t->laps.clear();
     t->nextFire.reset();
     t->snoozed = false;
@@ -122,8 +125,9 @@ void TimerEngine::addTime(TimerId id, Duration delta, Instant now) {
     Timer* t = find(id);
     if (!t || t->kind != TimerKind::Countdown || delta <= Duration{0}) return;
     if (t->state == TimerState::Ringing) {
-        if (delta > t->duration) t->duration = delta;
-        t->clock.restore(t->duration - delta, true, now.steady);
+        t->stretched.reset(); // a fresh run, of the timer's own length if that is enough
+        if (delta > t->duration) t->stretched = delta;
+        t->clock.restore(t->runLength() - delta, true, now.steady);
         t->state = TimerState::Running;
         return;
     }
@@ -131,7 +135,7 @@ void TimerEngine::addTime(TimerId id, Duration delta, Instant now) {
     if (elapsed >= delta) {
         t->clock.restore(elapsed - delta, t->clock.running(), now.steady);
     } else {
-        t->duration += delta - elapsed;
+        t->stretched = t->runLength() + delta - elapsed;
         t->clock.restore(Duration{0}, t->clock.running(), now.steady);
     }
 }
@@ -155,6 +159,7 @@ void TimerEngine::dismiss(TimerId id, Instant now) {
         t->state = TimerState::Running;
     } else {
         t->clock.reset();
+        t->stretched.reset();
         t->nextFire.reset();
         t->state = TimerState::Idle;
     }
@@ -174,7 +179,7 @@ void TimerEngine::snooze(TimerId id, Instant now, std::chrono::minutes length) {
     } else {
         // Countdown snooze: extend by the snooze length from now.
         t->clock.reset();
-        t->duration = duration_cast<Duration>(length);
+        t->stretched = duration_cast<Duration>(length);
         t->clock.start(now.steady);
         t->state = TimerState::Running;
     }
@@ -183,7 +188,7 @@ void TimerEngine::snooze(TimerId id, Instant now, std::chrono::minutes length) {
 Duration TimerEngine::displayValue(const Timer& t, Instant now) const {
     switch (t.kind) {
     case TimerKind::Countdown:
-        return std::max(Duration{0}, t.duration - t.clock.elapsed(now.steady));
+        return std::max(Duration{0}, t.runLength() - t.clock.elapsed(now.steady));
     case TimerKind::Stopwatch:
         return t.clock.elapsed(now.steady);
     case TimerKind::Alarm:
@@ -197,7 +202,7 @@ std::vector<TimerEvent> TimerEngine::tick(Instant now) {
     std::vector<TimerEvent> events;
     for (Timer& t : timers_) {
         if (t.state != TimerState::Running) continue;
-        if (t.kind == TimerKind::Countdown && t.clock.elapsed(now.steady) >= t.duration) {
+        if (t.kind == TimerKind::Countdown && t.clock.elapsed(now.steady) >= t.runLength()) {
             t.clock.pause(now.steady);
             t.state = TimerState::Ringing;
             events.push_back({TimerEvent::Type::CountdownFinished, t.id});
@@ -286,6 +291,18 @@ std::optional<TimerId> TimerEngine::primary(Instant now) const {
     }
     if (!best) return std::nullopt;
     return best->id;
+}
+
+std::optional<TimerId> TimerEngine::mediaTimer(Instant now, TimerId shown, bool hold) const {
+    const auto best = primary(now);
+    const Timer* t = best ? find(*best) : nullptr;
+    if (t && t->state == TimerState::Ringing) return best;
+    const Timer* was = shown ? find(shown) : nullptr;
+    const bool paused = was && was->state == TimerState::Paused;
+    if (paused && hold) return shown;
+    if (t && t->kind != TimerKind::Alarm) return best;
+    if (paused) return shown;
+    return std::nullopt;
 }
 
 } // namespace clepsy

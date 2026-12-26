@@ -100,19 +100,20 @@ void TimerVm::Refresh(clepsy::Instant now) {
     }
 
     const clepsy::Duration remaining = engine.displayValue(*t, now);
-    const bool withHours = t->duration >= 1h;
+    const clepsy::Duration length = t->runLength();
+    const bool withHours = length >= 1h;
     Set(remainingText_, hstring{clepsy::fmt::Countdown(remaining, withHours)}, L"RemainingText");
     Set(fontSize_, withHours ? 24.0 : 28.0, L"RemainingFontSize");
 
     double progress = 0;
     if (state_ == TimerStatus::Done) progress = 1;
-    else if (state_ != TimerStatus::Ready && t->duration.count() > 0)
-        progress = static_cast<double>(remaining.count()) / static_cast<double>(t->duration.count());
+    else if (state_ != TimerStatus::Ready && length.count() > 0)
+        progress = static_cast<double>(remaining.count()) / static_cast<double>(length.count());
     Set(progress_, progress, L"Progress");
 
     std::wstring detail;
     switch (state_) {
-    case TimerStatus::Running: detail = L"of " + clepsy::fmt::Length(t->duration); break;
+    case TimerStatus::Running: detail = L"of " + clepsy::fmt::Length(length); break;
     case TimerStatus::Paused: detail = L"Paused"; break;
     case TimerStatus::Done:
         detail = doneAt_ ? L"Ended " + clepsy::fmt::Ago(now.wall - *doneAt_) + L" ago" : L"Done";

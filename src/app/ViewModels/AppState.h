@@ -112,6 +112,9 @@ private:
     clepsy::RingStyle StyleFor(clepsy::Timer const& t) const;
     void UpdateHeld();
     void FlashTaskbarButton();
+    void StopFlashing();
+    // Stops showing a paused timer as Clepsy's media session.
+    void ReleaseMediaKeys();
     void RefreshRunning();
     void UpdateSummaries(clepsy::Instant now);
     void UpdateMediaSession(clepsy::Instant now, bool force);
@@ -154,6 +157,8 @@ private:
     clepsy::TaskbarProgress taskbar_;
     std::wstring nextAlarmText_;
     clepsy::TimerId smtcTarget_ = 0;
+    bool smtcHold_ = false; // smtcTarget_ was paused with a media key, so the next press resumes it
+    bool flashing_ = false; // the taskbar button was asked to flash
     long long lastSecond_ = -1;
     std::vector<Clepsy::MediaSessionVm> pausedForAlarm_;
     std::set<clepsy::TimerId> quiet_; // finished while Clepsy was closed: shown as done, never rung

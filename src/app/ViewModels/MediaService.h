@@ -23,6 +23,8 @@ struct MediaService : MediaServiceT<MediaService>, clepsy::ui::Observable<MediaS
     void Focus(Clepsy::MediaSessionVm const& session);
     // Raised (on the UI thread) when any session starts or stops playing.
     std::function<void(Clepsy::MediaSessionVm const&)> PlayingChanged;
+    // A session turned up that was playing already.
+    std::function<void()> PlayingAppeared;
 
 private:
     void Sync();

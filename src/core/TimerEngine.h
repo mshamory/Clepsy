@@ -63,7 +63,8 @@ public:
     void snooze(TimerId id, Instant now, std::chrono::minutes length);
 
     // Countdown: add `delta` to the time left. A ringing countdown restarts
-    // with `delta` left. The duration grows only if needed to fit.
+    // with `delta` left. This run gets longer if needed to fit; the timer's own
+    // length stays, and is back after a reset or dismiss.
     void addTime(TimerId id, Duration delta, Instant now);
     // Alarm: replace the schedule; an armed alarm re-arms for the new time.
     void updateAlarm(TimerId id, AlarmSpec spec, Instant now);
@@ -90,6 +91,13 @@ public:
     // countdown closest to done, else a ringing timer, else a running
     // stopwatch, else the soonest armed alarm.
     [[nodiscard]] std::optional<TimerId> primary(Instant now) const;
+
+    // The timer for Clepsy's own media session, which gets the media keys: one that
+    // rings or runs, but not a waiting alarm. `shown` is the one there now (0: none).
+    // If it has been paused it stays while nothing else runs, or always if `hold` (it
+    // was paused with a media key), so the same key resumes it. Other paused timers
+    // never appear: they would only take the keys from the user's music.
+    [[nodiscard]] std::optional<TimerId> mediaTimer(Instant now, TimerId shown, bool hold) const;
 
 private:
     TimerId add(Timer t);

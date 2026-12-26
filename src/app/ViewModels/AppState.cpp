@@ -77,11 +77,17 @@ void AppState::Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui)
     };
     media_->PlayingChanged = [this](Clepsy::MediaSessionVm const& session) {
         Reschedule(clepsy::Instant::now()); // a playing session's position moves on screen
+        if (session.IsPlaying()) ReleaseMediaKeys(); // the user turned to their music
         if (!settings_->StopwatchFollowsPlayback() || session != media_->Focused() || !selectedStopwatch_) return;
         auto* sw = get_self<StopwatchVm>(selectedStopwatch_);
         if (session.IsPlaying()) sw->Start();
-        else sw->Pause();
+        else {
+            // The media key paused the player, and must resume it, not the stopwatch.
+            if (smtcTarget_ == sw->Id()) smtcTarget_ = 0;
+            sw->Pause();
+        }
     };
+    media_->PlayingAppeared = [this] { ReleaseMediaKeys(); };
     media_->InitializeAsync(ui);
 
     const auto now = clepsy::Instant::now();
@@ -165,22 +171,23 @@ void AppState::Load() {
     for (auto const& t : s.timers) {
         const auto id = engine_.addCountdown(t.name, clepsy::Duration{t.durationMs});
         clepsy::Timer* timer = engine_.find(id);
+        if (t.stretchedMs) timer->stretched = clepsy::Duration{*t.stretchedMs};
         auto vm = make_self<TimerVm>(id);
         if (t.state == L"running" || t.state == L"paused") {
             const bool running = t.state == L"running";
             timer->clock.restore(clepsy::Duration{t.elapsedMs} + (running ? away : clepsy::Duration{0}), running,
                                  now.steady);
             timer->state = running ? clepsy::TimerState::Running : clepsy::TimerState::Paused;
-            const clepsy::Duration over = timer->clock.elapsed(now.steady) - timer->duration;
+            const clepsy::Duration over = timer->clock.elapsed(now.steady) - timer->runLength();
             if (running && over >= clepsy::Duration{0}) {
                 // Finished while Clepsy was closed: show it as done, but don't ring late.
-                timer->clock.restore(timer->duration, false, now.steady);
+                timer->clock.restore(timer->runLength(), false, now.steady);
                 timer->state = clepsy::TimerState::Ringing;
                 quiet_.insert(id);
                 vm->SetDoneAt(now.wall - duration_cast<seconds>(over));
             }
         } else if (t.state == L"done") {
-            timer->clock.restore(timer->duration, false, now.steady);
+            timer->clock.restore(timer->runLength(), false, now.steady);
             timer->state = clepsy::TimerState::Ringing;
             quiet_.insert(id);
             if (t.doneAt) vm->SetDoneAt(FromUnix(*t.doneAt));
@@ -233,6 +240,7 @@ void AppState::SaveNow() {
         clepsy::storage::TimerDto d;
         d.name = timer->label;
         d.durationMs = timer->duration.count();
+        if (timer->stretched) d.stretchedMs = timer->stretched->count();
         d.elapsedMs = timer->clock.elapsed(now.steady).count();
         switch (timer->state) {
         case clepsy::TimerState::Running: d.state = L"running"; break;
@@ -398,6 +406,16 @@ void AppState::FlashTaskbarButton() {
     if (!hwnd_) return;
     FLASHWINFO fi{sizeof(fi), hwnd_, FLASHW_ALL | FLASHW_TIMERNOFG, 0, 0};
     FlashWindowEx(&fi);
+    flashing_ = true;
+}
+
+// Windows itself only stops when the window comes to the front, but what rang may have
+// been answered elsewhere: on the notification, with a media key, from the tray menu.
+void AppState::StopFlashing() {
+    if (!flashing_ || !hwnd_) return;
+    FLASHWINFO fi{sizeof(fi), hwnd_, FLASHW_STOP, 0, 0};
+    FlashWindowEx(&fi);
+    flashing_ = false;
 }
 
 clepsy::RingStyle AppState::StyleFor(clepsy::Timer const& t) const {
@@ -458,6 +476,7 @@ void AppState::RefreshAlert() {
                                     heard->kind == clepsy::TimerKind::Alarm);
     } else {
         clepsy::sounds::Stop();
+        StopFlashing();
     }
 
     if (!ringing) {
@@ -639,7 +658,7 @@ void AppState::SyncNotifications() {
 
 void AppState::ClearAlertFor(clepsy::TimerId id) {
     quiet_.erase(id);
-    if (alert_ && alert_->source == id) RefreshAlert();
+    if (alert_) RefreshAlert(); // even if it shows another item: this one may be the one heard
 }
 
 void AppState::PauseAllMedia() {
@@ -731,7 +750,7 @@ void AppState::Reschedule(clepsy::Instant now) {
             if (t.kind == clepsy::TimerKind::Stopwatch) within(40ms); // hundredths
             if (t.kind == clepsy::TimerKind::Countdown) {
                 // The progress ring moves about 1/500 of the way round per step.
-                within(std::clamp(duration_cast<clepsy::Duration>(t.duration / 500), clepsy::Duration{40},
+                within(std::clamp(duration_cast<clepsy::Duration>(t.runLength() / 500), clepsy::Duration{40},
                                   clepsy::Duration{1000}));
                 within(digitChange(engine_.displayValue(t, now), true));
             }
@@ -745,7 +764,7 @@ void AppState::Reschedule(clepsy::Instant now) {
         if (auto id = engine_.primary(now)) {
             const clepsy::Timer* t = engine_.find(*id);
             if (t && t->state == clepsy::TimerState::Running && t->kind == clepsy::TimerKind::Countdown)
-                within(std::max(duration_cast<clepsy::Duration>(t->duration / 200), clepsy::Duration{1000}));
+                within(std::max(duration_cast<clepsy::Duration>(t->runLength() / 200), clepsy::Duration{1000}));
         }
     }
 
@@ -892,11 +911,10 @@ void AppState::UpdateSummaries(clepsy::Instant now) {
 
 void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
     if (!smtc_ || !smtc_->available()) return;
-    // Surface a running/ringing countdown or a running stopwatch; never an
-    // idle app, so play/pause stays with the user's music player.
-    std::optional<clepsy::TimerId> target = engine_.primary(now);
+    // Never an idle app, so play/pause stays with the user's music player.
+    const auto target = engine_.mediaTimer(now, smtcTarget_, smtcHold_);
     const clepsy::Timer* t = target ? engine_.find(*target) : nullptr;
-    if (t && t->kind == clepsy::TimerKind::Alarm && t->state != clepsy::TimerState::Ringing) t = nullptr;
+    if (!t || t->id != smtcTarget_ || t->state != clepsy::TimerState::Paused) smtcHold_ = false;
     if (!t) {
         smtcTarget_ = 0;
         smtc_->clear();
@@ -916,8 +934,8 @@ void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
             const auto [h, m] = clepsy::fmt::LocalHourMinute(ends);
             s.subtitle = L"Ends at " + clepsy::fmt::ClockText(h, m);
         } else s.subtitle = L"Paused \u00b7 " + clepsy::fmt::Countdown(v, false) + L" left";
-        s.length = t->duration;
-        s.position = t->duration - v;
+        s.length = t->runLength();
+        s.position = s.length - v;
         break;
     case clepsy::TimerKind::Stopwatch:
         s.subtitle = t->state == clepsy::TimerState::Running ? std::wstring{L"Stopwatch"}
@@ -928,6 +946,13 @@ void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
     case clepsy::TimerKind::Alarm: s.subtitle = L"Ringing"; break;
     }
     smtc_->show(s);
+}
+
+void AppState::ReleaseMediaKeys() {
+    const clepsy::Timer* t = smtcTarget_ ? engine_.find(smtcTarget_) : nullptr;
+    if (!t || t->state != clepsy::TimerState::Paused) return;
+    smtcTarget_ = 0;
+    UpdateMediaSession(clepsy::Instant::now(), true);
 }
 
 void AppState::OnMediaButton(int button) {
@@ -943,6 +968,7 @@ void AppState::OnMediaButton(int button) {
         RefreshAlert();
         return;
     }
+    smtcHold_ = b != clepsy::MediaButton::Stop && t->state == clepsy::TimerState::Running;
     if (auto* tv = FindTimer(id)) {
         if (b == clepsy::MediaButton::Stop) tv->Reset();
         else tv->Toggle();
@@ -985,9 +1011,9 @@ void AppState::UpdateShell(clepsy::Instant now) {
     // Taskbar button: the primary countdown's progress, red while anything rings.
     if (!t) taskbar_.Show(Progress::None, 0);
     else if (t->state == clepsy::TimerState::Ringing) taskbar_.Show(Progress::Error, 1);
-    else if (t->kind == clepsy::TimerKind::Countdown && t->duration.count() > 0) {
+    else if (t->kind == clepsy::TimerKind::Countdown && t->runLength().count() > 0) {
         const double left = static_cast<double>(engine_.displayValue(*t, now).count());
-        taskbar_.Show(Progress::Normal, 1.0 - left / static_cast<double>(t->duration.count()));
+        taskbar_.Show(Progress::Normal, 1.0 - left / static_cast<double>(t->runLength().count()));
     } else taskbar_.Show(Progress::None, 0);
 
     if (!tray_) return;

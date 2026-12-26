@@ -205,15 +205,98 @@ TEST(add_time_extends_countdown) {
     CHECK(e.displayValue(*e.find(id), now + 4min) == 7min);
     CHECK(e.find(id)->duration == 10min);
 
-    e.addTime(id, 5min, now + 4min); // 7 left -> 12 left, duration grows to fit
+    e.addTime(id, 5min, now + 4min); // 7 left -> 12 left, this run grows to fit
     CHECK(e.displayValue(*e.find(id), now + 4min) == 12min);
-    CHECK(e.find(id)->duration == 12min);
+    CHECK(e.find(id)->runLength() == 12min);
+    CHECK(e.find(id)->duration == 10min); // but the timer is still a 10-minute one
 
     e.tick(now + 16min);
     CHECK(e.find(id)->state == TimerState::Ringing);
     e.addTime(id, 1min, now + 17min); // ringing -> running again with 1 min left
     CHECK(e.find(id)->state == TimerState::Running);
     CHECK(e.displayValue(*e.find(id), now + 17min) == 1min);
+}
+
+TEST(snooze_and_add_time_keep_the_timers_own_length) {
+    const auto now = t0();
+    auto ringing = [&](TimerEngine& e) {
+        auto id = e.addCountdown(L"Egg", 5s);
+        e.start(id, now);
+        CHECK(e.tick(now + 5s).size() == 1);
+        return id;
+    };
+    auto snoozeWays = {std::function<void(TimerEngine&, TimerId)>{[&](auto& e, auto id) { e.addTime(id, 10min, now + 5s); }},
+                       std::function<void(TimerEngine&, TimerId)>{[&](auto& e, auto id) { e.snooze(id, now + 5s, 10min); }}};
+    for (auto const& snooze : snoozeWays) {
+        // Snoozed for 10 minutes: this run lasts that long, and rings then.
+        TimerEngine e(utc());
+        auto id = ringing(e);
+        snooze(e, id);
+        CHECK(e.displayValue(*e.find(id), now + 5s) == 10min);
+        CHECK(e.find(id)->duration == 5s && e.find(id)->runLength() == 10min);
+        CHECK(e.tick(now + 10min).empty());
+        CHECK(e.tick(now + 10min + 5s).size() == 1);
+
+        // Dismissed or reset, and started again: 5 seconds.
+        e.dismiss(id, now + 11min);
+        CHECK(e.displayValue(*e.find(id), now + 11min) == 5s);
+        e.start(id, now + 11min);
+        CHECK(e.tick(now + 11min + 5s).size() == 1);
+        snooze(e, id);
+        e.reset(id);
+        CHECK(e.displayValue(*e.find(id), now + 12min) == 5s && !e.find(id)->stretched);
+    }
+
+    // +1 min on a run that already has more than a minute behind it needs no stretching,
+    // and a second snooze doesn't inherit the first one's length.
+    TimerEngine e(utc());
+    auto id = ringing(e);
+    e.addTime(id, 30min, now + 5s);
+    e.tick(now + 30min + 5s);
+    e.addTime(id, 1min, now + 30min + 5s);
+    CHECK(e.find(id)->runLength() == 1min && e.find(id)->duration == 5s);
+
+    // +1 min while running, paused and before the start.
+    for (int state = 0; state < 3; ++state) {
+        TimerEngine e2(utc());
+        auto t = e2.addCountdown(L"Egg", 5s);
+        if (state > 0) e2.start(t, now);
+        if (state > 1) e2.pause(t, now + 2s);
+        e2.addTime(t, 1min, now + 2s);
+        CHECK(e2.displayValue(*e2.find(t), now + 2s) == (state > 0 ? 63s : 65s));
+        CHECK(e2.find(t)->duration == 5s);
+        e2.reset(t);
+        CHECK(e2.displayValue(*e2.find(t), now + 2s) == 5s);
+    }
+}
+
+TEST(media_timer_keeps_only_the_paused_timer_it_showed) {
+    TimerEngine e(utc());
+    const auto now = t0();
+    auto tea = e.addCountdown(L"Tea", 5min);
+    auto cake = e.addCountdown(L"Cake", 40min);
+    auto alarm = e.addAlarm(L"Alarm", {.hour = 9, .minute = 0});
+    e.start(alarm, now);
+    CHECK(!e.mediaTimer(now, 0, false)); // a waiting alarm doesn't take the media keys
+
+    e.start(tea, now);
+    CHECK(e.mediaTimer(now, 0, false) == tea);
+    e.pause(tea, now + 1s);
+    CHECK(e.mediaTimer(now + 1s, tea, false) == tea); // still there, so Play resumes it
+    CHECK(!e.mediaTimer(now + 1s, 0, false));          // but not once it has been let go
+
+    e.start(cake, now + 1s);
+    CHECK(e.mediaTimer(now + 1s, tea, false) == cake); // paused in the window: on to what runs
+    CHECK(e.mediaTimer(now + 1s, tea, true) == tea);   // paused with the key: the key resumes it
+
+    e.tick(now + 1h); // everything rings
+    CHECK(e.mediaTimer(now + 1h, tea, true) != tea);
+    e.dismiss(cake, now + 1h);
+    e.dismiss(alarm, now + 1h);
+    e.reset(tea);
+    CHECK(!e.mediaTimer(now + 1h, tea, true)); // reset: nothing left to resume
+    e.remove(tea);
+    CHECK(!e.mediaTimer(now + 1h, tea, true));
 }
 
 TEST(update_alarm_rearms) {
