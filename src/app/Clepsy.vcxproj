@@ -189,6 +189,7 @@
     <ClInclude Include="Services\Sounds.h" />
     <ClInclude Include="Services\StartMenu.h" />
     <ClInclude Include="Services\Storage.h" />
+    <ClInclude Include="Services\StateJson.h" />
     <ClInclude Include="Services\Notifications.h" />
     <ClInclude Include="Services\Scheduler.h" />
     <ClInclude Include="Services\Taskbar.h" />
@@ -231,6 +232,7 @@
     <ClCompile Include="Services\Sounds.cpp" />
     <ClCompile Include="Services\StartMenu.cpp" />
     <ClCompile Include="Services\Storage.cpp" />
+    <ClCompile Include="Services\StateJson.cpp"><PrecompiledHeader>NotUsing</PrecompiledHeader></ClCompile>
     <ClCompile Include="Services\Notifications.cpp" />
     <ClCompile Include="Services\Scheduler.cpp" />
     <ClCompile Include="Services\Taskbar.cpp" />

@@ -123,6 +123,7 @@ namespace Clepsy
         Boolean CloseToTray;
         Boolean WakeForAlarms;
         Boolean AlarmsInDoNotDisturb;
+        Boolean TimersInDoNotDisturb;
     }
 
     runtimeclass AppState : Microsoft.UI.Xaml.Data.INotifyPropertyChanged

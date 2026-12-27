@@ -268,15 +268,19 @@ std::vector<UpcomingRing> TimerEngine::upcomingRings(Instant now, Duration horiz
     return rings;
 }
 
-std::optional<TimerId> TimerEngine::primary(Instant now) const {
+std::optional<TimerId> TimerEngine::primary(Instant now, const std::set<TimerId>& silent) const {
+    return best(now, silent, true);
+}
+
+std::optional<TimerId> TimerEngine::best(Instant now, const std::set<TimerId>& silent, bool withSilent) const {
     const Timer* best = nullptr;
-    auto rank = [](const Timer& t) {
-        if (t.state == TimerState::Ringing) return 0;
+    auto rank = [&](const Timer& t) {
+        if (t.state == TimerState::Ringing) return !silent.contains(t.id) ? 0 : withSilent ? 1 : 99;
         if (t.state != TimerState::Running) return 99;
         switch (t.kind) {
-        case TimerKind::Countdown: return 1;
-        case TimerKind::Stopwatch: return 2;
-        case TimerKind::Alarm: return 3;
+        case TimerKind::Countdown: return 2;
+        case TimerKind::Stopwatch: return 3;
+        case TimerKind::Alarm: return 4;
         }
         return 99;
     };
@@ -293,14 +297,15 @@ std::optional<TimerId> TimerEngine::primary(Instant now) const {
     return best->id;
 }
 
-std::optional<TimerId> TimerEngine::mediaTimer(Instant now, TimerId shown, bool hold) const {
-    const auto best = primary(now);
-    const Timer* t = best ? find(*best) : nullptr;
-    if (t && t->state == TimerState::Ringing) return best;
+std::optional<TimerId> TimerEngine::mediaTimer(Instant now, TimerId shown, bool hold,
+                                               const std::set<TimerId>& silent) const {
+    const auto active = best(now, silent, false);
+    const Timer* t = active ? find(*active) : nullptr;
+    if (t && t->state == TimerState::Ringing) return active;
     const Timer* was = shown ? find(shown) : nullptr;
     const bool paused = was && was->state == TimerState::Paused;
     if (paused && hold) return shown;
-    if (t && t->kind != TimerKind::Alarm) return best;
+    if (t && t->kind != TimerKind::Alarm) return active;
     if (paused) return shown;
     return std::nullopt;
 }

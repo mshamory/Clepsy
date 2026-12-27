@@ -113,15 +113,15 @@ Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows
 
 ### 3.5 Notifications & sound
 - *Implemented* (`Services/Notifications`): a toast for every timer or alarm that rings, through `ToastNotificationManager` (the Windows App SDK's `AppNotificationManager` reports itself unsupported in a self-contained unpackaged app). Instead of a Start-menu shortcut, Clepsy registers `Clepsy.Clepsy` under `HKCU\Software\Classes\AppUserModelId` (name, icon, `CustomActivator`) and its COM activator under `HKCU\Software\Classes\CLSID`, then serves clicks with `CoRegisterClassObject` while running. The media flyout ignores that registration and names an app only by a Start menu shortcut with its AppUserModelID, so `Services/StartMenu` makes one if none works. The toast is removed when the item is dismissed or snoozed in the app, and all of them when Clepsy quits.
-- Toasts use `scenario="alarm"`, so they stay on screen until answered, and are silent (Clepsy plays the sound). They have a snooze-length selection (5, 10, 15, 30 minutes, 1 hour, plus the item's own length), Snooze and Dismiss; an alarm's text names the media it paused. Clicking the toast opens Clepsy. The in-app banner has Snooze too. Countdowns use `scenario="reminder"` and add a **+1 min** button.
+- Toasts use `scenario="alarm"` (or `"reminder"`, see Do Not Disturb below), so they stay on screen until answered, and are silent (Clepsy plays the sound). They have a snooze-length selection (5, 10, 15, 30 minutes, 1 hour, plus the item's own length), Snooze and Dismiss; an alarm's text names the media it paused. Clicking the toast opens Clepsy. The in-app banner has Snooze too. Countdowns add a **+1 min** button, except on the notifications Windows shows after Clepsy has quit.
 - *Implemented* (`Services/Sounds`): XAudio2 loops Windows' own alarm sounds (`%WINDIR%\Media\Alarm01–10.wav`) on the default device. Alarms rise from 10% to full volume over 30 seconds; countdowns start at full volume. The fade is computed up front into a first buffer that runs into the endless loop (`core/Wave`), so no timer turns the volume. If the audio device breaks down, playback restarts on the current default one; if XAudio2 can't play, `PlaySound` does.
 - In-app: the taskbar button flashes until nothing rings any more, however that was answered; *still to do:* the ringing card pulses. The taskbar overlay icon and progress bar (`ITaskbarList3::SetProgressValue`) mirror the focused countdown.
-- **Do Not Disturb / Focus assist** *(implemented)*: Settings › Notifications › *Let alarms ring in Do Not Disturb*, off by default. `core/RingStyle` decides per item whether it sounds, pops up, and uses the `alarm` or the `reminder` scenario.
+- **Do Not Disturb / Focus assist** *(implemented)*: Settings › Notifications › *Let alarms ring in Do Not Disturb* and *Let timers ring in Do Not Disturb*, independent and both off by default. `core/RingStyle` decides per item whether it sounds, pops up, and uses the `alarm` or the `reminder` scenario.
   - On: `alarm`, with sound, whatever Windows says.
-  - Off, Clepsy running: Clepsy reads `ToastNotificationManagerForUser.NotificationMode` (Windows 11, 10.0.23504 and later). While it isn't `Unrestricted`, the alarm makes no sound, doesn't pause media, flash or keep the PC on, and its toast goes straight to the notification center (`SuppressPopup`); the app shows it as ringing and silent. `NotificationModeChanged` makes it ring if Do Not Disturb ends while it waits, and silences it if it starts.
+  - Off, Clepsy running: Clepsy reads `ToastNotificationManagerForUser.NotificationMode` (Windows 11, 10.0.23504 and later). While it isn't `Unrestricted`, the alarm or finished timer makes no sound, doesn't pause media, flash, take the media keys or keep the PC on, and its toast goes straight to the notification center (`SuppressPopup`); the app shows it as ringing and silent. `NotificationModeChanged` makes it ring if Do Not Disturb ends while it waits, and silences it if it starts.
   - Off, mode unreadable (Windows 10, earlier Windows 11: no documented API): `reminder`, and Clepsy still plays the sound, since a disturbance is better than a missed alarm.
   - Off, Clepsy closed: scheduled as `reminder`. Whether reminders get through Do Not Disturb is the user's choice in Windows (*Set priority notifications*); an app can neither read nor override it.
-  - Countdowns have no such setting: `reminder`, and always with sound.
+  - An alarm and a timer ringing together with different settings: the one that may ring is heard, and the in-app banner shows that one, so that Dismiss stops the sound. The silent one follows in the banner once nothing sounds.
 
 ### 3.6 UI
 - **Main window:** a card per timer (label, big digits, progress ring, quick actions), in three filterable tabs (All / Alarms / Timers) and a `+` button. Drag to reorder.
@@ -133,7 +133,7 @@ Clepsy shows what is playing in *other* apps (Spotify, Chrome/Edge tabs, Windows
 - Accessibility: UI Automation provider for cards (name, value, toggle pattern), high-contrast theme, full keyboard navigation, screen-reader announcements on ring.
 
 ### 3.7 Persistence
-Implemented in `src/app/Services/Storage.cpp` as `%LOCALAPPDATA%\Clepsy\state.json` (saved within 2 s of a change, and on exit). Example:
+Implemented in `src/app/Services/Storage.cpp` (the file) and `StateJson.cpp` (its JSON, which the unit tests cover without touching the file) as `%LOCALAPPDATA%\Clepsy\state.json` (saved within 2 s of a change, and on exit). Example:
 ```json
 { "version": 1,
   "timers": [ { "id": 3, "kind": "countdown", "label": "Tea", "durationMs": 180000,

@@ -3,6 +3,7 @@
 #include "Timer.h"
 
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -90,16 +91,22 @@ public:
     // The timer most worth surfacing in the system media flyout: the running
     // countdown closest to done, else a ringing timer, else a running
     // stopwatch, else the soonest armed alarm.
-    [[nodiscard]] std::optional<TimerId> primary(Instant now) const;
+    // Of ringing ones, those in `silent` (held back by Do Not Disturb) come after the others.
+    [[nodiscard]] std::optional<TimerId> primary(Instant now, const std::set<TimerId>& silent = {}) const;
 
     // The timer for Clepsy's own media session, which gets the media keys: one that
     // rings or runs, but not a waiting alarm. `shown` is the one there now (0: none).
     // If it has been paused it stays while nothing else runs, or always if `hold` (it
     // was paused with a media key), so the same key resumes it. Other paused timers
-    // never appear: they would only take the keys from the user's music.
-    [[nodiscard]] std::optional<TimerId> mediaTimer(Instant now, TimerId shown, bool hold) const;
+    // never appear: they would only take the keys from the user's music. Nor do those in
+    // `silent`: a key press would dismiss something the user hasn't heard go off.
+    [[nodiscard]] std::optional<TimerId> mediaTimer(Instant now, TimerId shown, bool hold,
+                                                    const std::set<TimerId>& silent = {}) const;
 
 private:
+    // As primary(), but `withSilent` says whether those in `silent` count at all.
+    [[nodiscard]] std::optional<TimerId> best(Instant now, const std::set<TimerId>& silent, bool withSilent) const;
+
     TimerId add(Timer t);
 
     const std::chrono::time_zone* tz_;

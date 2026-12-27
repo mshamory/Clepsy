@@ -1,5 +1,6 @@
 // Minimal self-contained test runner; swap for Catch2/GoogleTest once the
 // suite grows (see docs/PLAN.md, milestone M1).
+#include "app/Services/StateJson.h"
 #include "core/Format.h"
 #include "core/RingStyle.h"
 #include "core/TimerEngine.h"
@@ -8,6 +9,8 @@
 #include <cstdio>
 #include <functional>
 #include <vector>
+
+#include <winrt/base.h>
 
 using namespace clepsy;
 using namespace std::chrono;
@@ -421,14 +424,78 @@ TEST(ring_style_in_do_not_disturb) {
     const RingStyle full{.sound = true, .popup = true, .insistent = true};
     const RingStyle polite{.sound = true, .popup = true, .insistent = false};
     const RingStyle held{.sound = false, .popup = false, .insistent = false};
-    // Allowed to break through: Do Not Disturb makes no difference.
-    for (auto dnd : {Unknown, Off, On}) CHECK(ring_style(TimerKind::Alarm, true, dnd) == full);
-    // Not allowed: held back only when Do Not Disturb is known to be on.
-    CHECK(ring_style(TimerKind::Alarm, false, Off) == full);
-    CHECK(ring_style(TimerKind::Alarm, false, On) == held);
-    CHECK(ring_style(TimerKind::Alarm, false, Unknown) == polite);
-    // Timers don't have the setting.
-    for (auto dnd : {Unknown, Off, On}) CHECK(ring_style(TimerKind::Countdown, false, dnd) == polite);
+    CHECK(!BreakThrough{}.alarms && !BreakThrough{}.timers); // both off by default
+    // Every combination of the two switches: each kind follows its own only.
+    for (bool alarms : {false, true})
+        for (bool timers : {false, true})
+            for (auto kind : {TimerKind::Alarm, TimerKind::Countdown}) {
+                const BreakThrough allowed{.alarms = alarms, .timers = timers};
+                const bool on = kind == TimerKind::Alarm ? alarms : timers;
+                // On: Do Not Disturb makes no difference. Off: held back only when it is known to be on.
+                CHECK(ring_style(kind, allowed, Off) == full);
+                CHECK(ring_style(kind, allowed, On) == (on ? full : held));
+                CHECK(ring_style(kind, allowed, Unknown) == (on ? full : polite));
+            }
+}
+
+TEST(ringing_together_with_different_settings) {
+    using Items = std::vector<RingingItem>;
+    CHECK(choose_ringing(Items{}, 7) == RingChoice{});
+    // Only silent ones: shown, not heard; the one shown so far stays.
+    CHECK((choose_ringing(Items{{1, true}, {2, true}}, 0) == RingChoice{std::nullopt, 1}));
+    CHECK((choose_ringing(Items{{1, true}, {2, true}}, 2) == RingChoice{std::nullopt, 2}));
+    // One that may ring is heard and shown, whichever came first or was shown.
+    for (TimerId current : {0u, 1u, 2u}) {
+        CHECK((choose_ringing(Items{{1, true}, {2, false}}, current) == RingChoice{2, 2}));
+        CHECK((choose_ringing(Items{{1, false}, {2, true}}, current) == RingChoice{1, 1}));
+    }
+    // Two that may ring: the one shown so far stays.
+    CHECK((choose_ringing(Items{{1, false}, {2, false}, {3, true}}, 2) == RingChoice{2, 2}));
+    // Dismissing the loud one leaves the silent one silent, and the other way round.
+    CHECK((choose_ringing(Items{{1, true}}, 2) == RingChoice{std::nullopt, 1}));
+    CHECK((choose_ringing(Items{{2, false}}, 1) == RingChoice{2, 2}));
+}
+
+TEST(silent_ones_leave_the_media_keys_alone) {
+    TimerEngine e(utc());
+    const auto now = t0();
+    auto tea = e.addCountdown(L"Tea", 1min);
+    auto cake = e.addCountdown(L"Cake", 40min);
+    auto alarm = e.addAlarm(L"Alarm", {.hour = 8, .minute = 1});
+    e.start(tea, now);
+    e.start(alarm, now);
+    const auto then = now + 1min;
+    e.tick(then); // tea and the alarm ring
+    CHECK(!e.mediaTimer(then, 0, false, {tea, alarm}));
+    CHECK(e.mediaTimer(then, 0, false, {tea}) == alarm);
+    CHECK(e.mediaTimer(then, 0, false, {alarm}) == tea);
+    CHECK(e.primary(then, {tea}) == alarm); // elsewhere the loud one comes first
+    CHECK(e.primary(then, {alarm}) == tea);
+    e.dismiss(alarm, then);
+    CHECK(e.primary(then, {tea}) == tea);
+    e.start(cake, then);
+    CHECK(e.mediaTimer(then, 0, false, {tea}) == cake);
+    CHECK(e.primary(then, {tea}) == tea); // still needs an answer
+}
+
+TEST(saved_do_not_disturb_settings) {
+    using namespace clepsy::storage;
+    CHECK(!SettingsDto{}.alarmsInDoNotDisturb && !SettingsDto{}.timersInDoNotDisturb);
+    for (bool alarms : {false, true})
+        for (bool timers : {false, true}) {
+            StateDto s;
+            s.settings.alarmsInDoNotDisturb = alarms;
+            s.settings.timersInDoNotDisturb = timers;
+            const auto back = FromJson(ToJson(s));
+            CHECK(back && back->settings.alarmsInDoNotDisturb == alarms && back->settings.timersInDoNotDisturb == timers);
+        }
+    // Saved before the timers' setting existed: off, and nothing else is lost.
+    const auto old = FromJson(R"({"version":1,"savedAt":5,"timers":[{"name":"Tea","durationMs":240000,"state":"paused","elapsedMs":9}],)"
+                              R"("settings":{"theme":"Dark","closeToTray":false,"alarmsInDoNotDisturb":true}})");
+    CHECK(old && old->settings.alarmsInDoNotDisturb && !old->settings.timersInDoNotDisturb);
+    CHECK(old && old->settings.theme == L"Dark" && !old->settings.closeToTray && old->savedAt == 5);
+    CHECK(old && old->timers.size() == 1 && old->timers[0].durationMs == 240000 && old->timers[0].state == L"paused");
+    CHECK(FromJson("\xEF\xBB\xBF{}") && !FromJson("{\"timers\":") && !FromJson(""));
 }
 
 TEST(parse_wave_reads_pcm16_only) {
@@ -471,6 +538,7 @@ TEST(format) {
 }
 
 int main() {
+    winrt::init_apartment(); // for Windows' JSON parser
     for (auto& c : registry()) {
         std::printf("%s\n", c.name);
         c.fn();

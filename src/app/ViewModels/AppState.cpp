@@ -73,7 +73,7 @@ void AppState::Initialize(Microsoft::UI::Dispatching::DispatcherQueue const& ui)
         dirty_ = true;
         if (name == L"Theme" && ThemeChanged) ThemeChanged();
         if (name == L"WakeForAlarms") Reschedule(clepsy::Instant::now());
-        if (name == L"AlarmsInDoNotDisturb") RefreshAlert();
+        if (name == L"AlarmsInDoNotDisturb" || name == L"TimersInDoNotDisturb") OnDoNotDisturbChanged();
     };
     media_->PlayingChanged = [this](Clepsy::MediaSessionVm const& session) {
         Reschedule(clepsy::Instant::now()); // a playing session's position moves on screen
@@ -118,10 +118,7 @@ void AppState::AttachWindow(HWND hwnd) {
         ui, [this](clepsy::TimerId id, clepsy::Notifications::Action a, int minutes) {
             OnNotificationAction(id, static_cast<int>(a), minutes);
         },
-        [this] {
-            RefreshAlert();
-            Reschedule(clepsy::Instant::now());
-        });
+        [this] { OnDoNotDisturbChanged(); });
     tray_->BuildMenu = [this] {
         std::vector<clepsy::TrayIcon::MenuItem> items;
         items.push_back({L"Open Clepsy", [this] { if (OpenRequested) OpenRequested(); }, true});
@@ -167,6 +164,7 @@ void AppState::Load() {
     settings_->CloseToTray(st.closeToTray);
     settings_->WakeForAlarms(st.wakeForAlarms);
     settings_->AlarmsInDoNotDisturb(st.alarmsInDoNotDisturb);
+    settings_->TimersInDoNotDisturb(st.timersInDoNotDisturb);
 
     for (auto const& t : s.timers) {
         const auto id = engine_.addCountdown(t.name, clepsy::Duration{t.durationMs});
@@ -283,7 +281,7 @@ void AppState::SaveNow() {
                   settings_->PauseMediaDuringAlarm(),     settings_->StopwatchFollowsPlayback(),
                   std::wstring{settings_->DefaultSound()}, settings_->DefaultSnoozeMinutes(),
                   settings_->CloseToTray(),                settings_->WakeForAlarms(),
-                  settings_->AlarmsInDoNotDisturb()};
+                  settings_->AlarmsInDoNotDisturb(),       settings_->TimersInDoNotDisturb()};
     clepsy::storage::Save(s);
     dirty_ = false;
     lastSave_ = now.steady;
@@ -390,7 +388,7 @@ void AppState::OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clep
         flash |= aloud;
         if (ev.type == clepsy::TimerEvent::Type::CountdownFinished) {
             if (auto* t = FindTimer(ev.id)) t->MarkDone(now.wall);
-            if (settings_->PauseMediaOnTimerEnd()) PauseAllMedia();
+            if (settings_->PauseMediaOnTimerEnd() && aloud) PauseAllMedia();
         } else if (settings_->PauseMediaDuringAlarm() && aloud) {
             PauseForAlarmAsync();
         }
@@ -418,56 +416,51 @@ void AppState::StopFlashing() {
     flashing_ = false;
 }
 
+clepsy::BreakThrough AppState::AllowedInDoNotDisturb() const {
+    return {.alarms = settings_->AlarmsInDoNotDisturb(), .timers = settings_->TimersInDoNotDisturb()};
+}
+
 clepsy::RingStyle AppState::StyleFor(clepsy::Timer const& t) const {
-    const bool alarm = t.kind == clepsy::TimerKind::Alarm;
+    const auto allowed = AllowedInDoNotDisturb();
     // Ask Windows only when the answer matters.
-    const bool allowed = alarm && settings_->AlarmsInDoNotDisturb();
-    const auto dnd = alarm && !allowed ? clepsy::Notifications::ReadDoNotDisturb() : clepsy::DoNotDisturb::Unknown;
+    const auto dnd = allowed.allows(t.kind) ? clepsy::DoNotDisturb::Unknown : clepsy::Notifications::ReadDoNotDisturb();
     return clepsy::ring_style(t.kind, allowed, dnd);
 }
 
-// Notes which alarms Do Not Disturb keeps silent. One that no longer is (Do Not
-// Disturb was turned off, or the setting on) now rings as if it had just gone off.
+// Notes what Do Not Disturb keeps silent. An alarm or timer that no longer is (Do Not
+// Disturb was turned off, or its setting on) now rings as if it had just gone off.
 void AppState::UpdateHeld() {
     std::set<clepsy::TimerId> held;
-    bool released = false;
+    bool alarmReleased = false, timerReleased = false;
     for (auto const& t : engine_.timers()) {
         if (t.state != clepsy::TimerState::Ringing || quiet_.contains(t.id)) continue;
         if (!StyleFor(t).sound) held.insert(t.id);
-        else released |= held_.contains(t.id);
+        else if (held_.contains(t.id)) (t.kind == clepsy::TimerKind::Alarm ? alarmReleased : timerReleased) = true;
     }
     held_ = std::move(held);
-    if (!released) return;
-    if (settings_->PauseMediaDuringAlarm()) PauseForAlarmAsync();
-    FlashTaskbarButton();
+    if (timerReleased && settings_->PauseMediaOnTimerEnd()) PauseAllMedia();
+    if (alarmReleased && settings_->PauseMediaDuringAlarm()) PauseForAlarmAsync();
+    if (alarmReleased || timerReleased) FlashTaskbarButton();
+}
+
+void AppState::OnDoNotDisturbChanged() {
+    RefreshAlert();
+    // The media keys, the taskbar and keeping the PC on depend on what is silent too.
+    const auto now = clepsy::Instant::now();
+    UpdateMediaSession(now, true);
+    UpdateShell(now);
+    Reschedule(now);
 }
 
 void AppState::RefreshAlert() {
     UpdateHeld();
     SyncNotifications();
-    // Keep showing the current alert while it still rings; otherwise pick the
-    // next ringing timer or alarm, if any.
-    const clepsy::Timer* ringing = nullptr;
-    if (alert_) {
-        const clepsy::Timer* t = engine_.find(alert_->source);
-        if (t && t->state == clepsy::TimerState::Ringing) ringing = t;
-    }
-    if (!ringing)
-        for (auto const& t : engine_.timers())
-            if (t.state == clepsy::TimerState::Ringing && !quiet_.contains(t.id)) {
-                ringing = &t;
-                break;
-            }
-
-    // What is heard: the alert shown, or if Do Not Disturb silences that one, another
-    // ringing item that it doesn't.
-    const clepsy::Timer* heard = ringing && !held_.contains(ringing->id) ? ringing : nullptr;
-    if (!heard)
-        for (auto const& t : engine_.timers())
-            if (t.state == clepsy::TimerState::Ringing && !quiet_.contains(t.id) && !held_.contains(t.id)) {
-                heard = &t;
-                break;
-            }
+    std::vector<clepsy::RingingItem> items;
+    for (auto const& t : engine_.timers())
+        if (t.state == clepsy::TimerState::Ringing && !quiet_.contains(t.id)) items.push_back({t.id, held_.contains(t.id)});
+    const auto choice = clepsy::choose_ringing(items, alert_ ? alert_->source : 0);
+    const clepsy::Timer* ringing = choice.shown ? engine_.find(*choice.shown) : nullptr;
+    const clepsy::Timer* heard = choice.heard ? engine_.find(*choice.heard) : nullptr;
     sounding_ = heard != nullptr;
     if (heard) {
         const auto* a = FindAlarm(heard->id);
@@ -495,10 +488,11 @@ void AppState::RefreshAlert() {
     if (ringing->kind == clepsy::TimerKind::Countdown) {
         next.title = hstring{ringing->label + L" is done"};
         next.message = hstring{L"Timer \u00b7 " + clepsy::fmt::Length(ringing->duration)};
+        if (!heard) next.message = next.message + L" \u00b7 silent because Do Not Disturb is on";
     } else {
         const std::wstring label = ringing->label.empty() ? L"Alarm" : ringing->label;
         next.title = hstring{label + L" \u00b7 " + clepsy::fmt::ClockText(ringing->alarm.hour, ringing->alarm.minute)};
-        next.message = held_.contains(ringing->id) ? L"Alarm \u00b7 silent because Do Not Disturb is on" : L"Alarm";
+        next.message = heard ? L"Alarm" : L"Alarm \u00b7 silent because Do Not Disturb is on";
     }
     const bool changed =
         !alert_ || alert_->source != next.source || alert_->title != next.title || alert_->message != next.message;
@@ -610,8 +604,7 @@ void AppState::HandOverToWindows() {
         const auto* a = FindAlarm(ring.id);
         auto content = NotificationText(*t, SnoozeMinutesFor(ring.id));
         // Nobody can tell now whether Do Not Disturb will be on then.
-        content.style = clepsy::ring_style(t->kind, content.alarm && settings_->AlarmsInDoNotDisturb(),
-                                           clepsy::DoNotDisturb::Unknown);
+        content.style = clepsy::ring_style(t->kind, AllowedInDoNotDisturb(), clepsy::DoNotDisturb::Unknown);
         upcoming.push_back({ring.id, ring.at, std::move(content),
                             clepsy::sounds::EventUri(a ? a->Sound() : std::wstring{settings_->DefaultSound()})});
     }
@@ -770,7 +763,7 @@ void AppState::Reschedule(clepsy::Instant now) {
 
     scheduler_->WakeIn(next, next && *next >= 1s ? 50ms : 0ms);
     scheduler_->WakeAt(engine_.nextAlarmFire(), settings_->WakeForAlarms());
-    // Not for an alarm that Do Not Disturb keeps silent: it may wait for hours.
+    // Not for what Do Not Disturb keeps silent: it may wait for hours.
     scheduler_->KeepAwake(sounding_);
 }
 
@@ -912,7 +905,7 @@ void AppState::UpdateSummaries(clepsy::Instant now) {
 void AppState::UpdateMediaSession(clepsy::Instant now, bool /*force*/) {
     if (!smtc_ || !smtc_->available()) return;
     // Never an idle app, so play/pause stays with the user's music player.
-    const auto target = engine_.mediaTimer(now, smtcTarget_, smtcHold_);
+    const auto target = engine_.mediaTimer(now, smtcTarget_, smtcHold_, held_);
     const clepsy::Timer* t = target ? engine_.find(*target) : nullptr;
     if (!t || t->id != smtcTarget_ || t->state != clepsy::TimerState::Paused) smtcHold_ = false;
     if (!t) {
@@ -1005,7 +998,7 @@ void AppState::Shutdown() {
 
 void AppState::UpdateShell(clepsy::Instant now) {
     using Progress = clepsy::TaskbarProgress::State;
-    const std::optional<clepsy::TimerId> target = engine_.primary(now);
+    const std::optional<clepsy::TimerId> target = engine_.primary(now, held_);
     const clepsy::Timer* t = target ? engine_.find(*target) : nullptr;
 
     // Taskbar button: the primary countdown's progress, red while anything rings.
@@ -1022,7 +1015,8 @@ void AppState::UpdateShell(clepsy::Instant now) {
         const std::wstring name = t->label.empty() ? std::wstring{L"Timer"} : t->label;
         const clepsy::Duration v = engine_.displayValue(*t, now);
         if (t->state == clepsy::TimerState::Ringing)
-            tip += L"\n" + name + (t->kind == clepsy::TimerKind::Countdown ? L" \u00b7 time's up" : L" \u00b7 ringing");
+            tip += L"\n" + name + (t->kind == clepsy::TimerKind::Countdown ? L" \u00b7 time's up" : L" \u00b7 ringing") +
+                   (held_.contains(t->id) ? L" silently" : L"");
         else if (t->kind == clepsy::TimerKind::Countdown)
             tip += L"\n" + name + L" \u00b7 " + clepsy::fmt::Countdown(v, false) + L" left";
         else if (t->kind == clepsy::TimerKind::Stopwatch)

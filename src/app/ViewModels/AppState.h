@@ -108,6 +108,9 @@ private:
     void Tick();
     void OnTimerEvents(std::vector<clepsy::TimerEvent> const& events, clepsy::Instant now);
     void RefreshAlert();
+    // The settings or Windows changed what Do Not Disturb holds back.
+    void OnDoNotDisturbChanged();
+    clepsy::BreakThrough AllowedInDoNotDisturb() const;
     // How an item should ring now, given the settings and Do Not Disturb.
     clepsy::RingStyle StyleFor(clepsy::Timer const& t) const;
     void UpdateHeld();

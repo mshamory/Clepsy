@@ -74,7 +74,7 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Let alarms ring in Do Not Disturb" />
                         <TextBlock
-                            x:Name="DoNotDisturbText"
+                            x:Name="AlarmsInDoNotDisturbText"
                             Style="{StaticResource SecondaryCaptionStyle}"
                             TextWrapping="Wrap" />
                     </StackPanel>
@@ -84,6 +84,29 @@
                         VerticalAlignment="Center"
                         AutomationProperties.Name="Let alarms ring in Do Not Disturb"
                         IsOn="{x:Bind State.Settings.AlarmsInDoNotDisturb, Mode=TwoWay}"
+                        OffContent=""
+                        OnContent="" />
+                </Grid>
+            </Border>
+            <Border Padding="16" Style="{StaticResource CardBorderStyle}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Let timers ring in Do Not Disturb" />
+                        <TextBlock
+                            x:Name="TimersInDoNotDisturbText"
+                            Style="{StaticResource SecondaryCaptionStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Let timers ring in Do Not Disturb"
+                        IsOn="{x:Bind State.Settings.TimersInDoNotDisturb, Mode=TwoWay}"
                         OffContent=""
                         OnContent="" />
                 </Grid>

@@ -26,9 +26,11 @@ struct SettingsVm : SettingsVmT<SettingsVm>, clepsy::ui::Observable<SettingsVm> 
     bool WakeForAlarms() const { return wakeForAlarms_; }
     void WakeForAlarms(bool v) { Update(wakeForAlarms_, v, L"WakeForAlarms"); }
 
-    // Alarms sound and pop up even while Windows' Do Not Disturb is on.
+    // Alarms, and finished timers, sound and pop up even while Windows' Do Not Disturb is on.
     bool AlarmsInDoNotDisturb() const { return alarmsInDnd_; }
     void AlarmsInDoNotDisturb(bool v) { Update(alarmsInDnd_, v, L"AlarmsInDoNotDisturb"); }
+    bool TimersInDoNotDisturb() const { return timersInDnd_; }
+    void TimersInDoNotDisturb(bool v) { Update(timersInDnd_, v, L"TimersInDoNotDisturb"); }
 
     // Called with the property name after any change (persistence, theme).
     std::function<void(std::wstring_view)> Changed;
@@ -48,6 +50,7 @@ private:
     bool closeToTray_ = true;
     bool wakeForAlarms_ = false;
     bool alarmsInDnd_ = false;
+    bool timersInDnd_ = false;
 };
 
 } // namespace winrt::Clepsy::implementation
