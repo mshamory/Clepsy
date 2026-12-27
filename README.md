@@ -37,6 +37,8 @@ Everything builds with MSBuild from `Clepsy.sln`: the app and the engine's unit 
 
 `-Package` writes `build\dist\Clepsy-<version>-x64-setup.exe` (the installer, from `installer\Clepsy.iss`), `…-x64.zip` (the app) and `…-symbols.zip` (the `.pdb`). `-SkipTests` skips the unit tests.
 
+Quit a Clepsy that runs from the folder you are building first (its notification-area icon › Quit). When the NuGet packages change, such as after an upgrade of the Windows App SDK, the next build starts over by itself.
+
 To try a build without touching your own timers, set `CLEPSY_TEST_PROFILE` to `1` before starting it. That copy is called "Clepsy Test", keeps its state in `%LOCALAPPDATA%\Clepsy Test` and has its own notifications and Start menu shortcut, so it can run beside your Clepsy if it is in another folder.
 
 If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.

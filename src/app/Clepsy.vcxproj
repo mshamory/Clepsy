@@ -306,6 +306,27 @@
     </ItemGroup>
     <WriteLinesToFile File="$(IntDir)Version.g.h" Lines="@(_ClepsyVersionLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
+  <!--
+    Start over when the NuGet packages change. The build copies the Windows App SDK's files next to
+    Clepsy.exe but never removes those of the version before, and C++/WinRT passes every .winmd there
+    to the XAML compiler, which then finds types twice (WMC0901). A copy of packages.config in the
+    output folder says which packages it was built with; without one, it is from before this check.
+  -->
+  <Target Name="ClepsyStartOverOnPackageChange" BeforeTargets="PrepareForBuild" DependsOnTargets="EnsureNuGetPackageBuildImports" Condition="$(OutDir.StartsWith('$(ClepsyRoot)build\', StringComparison.OrdinalIgnoreCase))">
+    <PropertyGroup>
+      <_ClepsyPackages>$(MSBuildThisFileDirectory)packages.config</_ClepsyPackages>
+      <_ClepsyBuiltWith>$(OutDir)built-with-packages.config</_ClepsyBuiltWith>
+      <_ClepsyStartOver>true</_ClepsyStartOver>
+      <_ClepsyStartOver Condition="Exists('$(_ClepsyBuiltWith)') and '$([System.IO.File]::ReadAllText($(_ClepsyPackages)))' == '$([System.IO.File]::ReadAllText($(_ClepsyBuiltWith)))'">false</_ClepsyStartOver>
+      <_ClepsyLeftovers Condition="'$(_ClepsyStartOver)' == 'true' and (Exists('$(OutDir)') or Exists('$(IntDir)'))">true</_ClepsyLeftovers>
+    </PropertyGroup>
+    <Message Condition="'$(_ClepsyLeftovers)' == 'true'" Importance="high" Text="The NuGet packages changed since the last build: rebuilding everything in $(OutDir)" />
+    <!-- The .exe first: if Clepsy is running, nothing else may go from under it. -->
+    <Delete Condition="'$(_ClepsyLeftovers)' == 'true'" Files="$(TargetPath)" ContinueOnError="true" />
+    <Error Condition="'$(_ClepsyLeftovers)' == 'true' and Exists('$(TargetPath)')" Text="Can't replace $(TargetPath). Is that Clepsy running? Quit it from its icon in the notification area and build again." />
+    <RemoveDir Condition="'$(_ClepsyLeftovers)' == 'true'" Directories="$(OutDir);$(IntDir)" />
+    <Copy Condition="'$(_ClepsyStartOver)' == 'true'" SourceFiles="$(_ClepsyPackages)" DestinationFiles="$(_ClepsyBuiltWith)" />
+  </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(PackagesDir)Microsoft.WindowsAppSDK.WinUI.$(WinAppSdkVersion)\build\native\Microsoft.WindowsAppSDK.WinUI.props')" Text="NuGet packages are missing. Run: msbuild Clepsy.sln -t:restore -p:RestorePackagesConfig=true (scripts/build.ps1 does this)." />
   </Target>

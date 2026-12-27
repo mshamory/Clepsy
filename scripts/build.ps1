@@ -35,6 +35,12 @@ function Find-InnoSetup {
 # Fail before the build, not after it.
 if ($Package) { $iscc = Find-InnoSetup }
 
+# Windows keeps a running program's file locked, which would only show when linking.
+$out = Join-Path $root "build\app\x64\$Configuration"
+if (Get-Process Clepsy -ErrorAction SilentlyContinue | Where-Object Path -eq (Join-Path $out 'Clepsy.exe')) {
+    throw "Clepsy is running from $out, so it can't be rebuilt. Quit it from its icon in the notification area (closing its window only hides it), then try again."
+}
+
 Push-Location $root
 try {
     $common = @('Clepsy.sln', '-nologo', '-v:minimal', '-p:Platform=x64')
@@ -47,7 +53,6 @@ try {
         Invoke-Checked (Join-Path $root "build\tests\x64\$Configuration\clepsy_core_tests.exe") @()
     }
 
-    $out = Join-Path $root "build\app\x64\$Configuration"
     Write-Host "Built $out\Clepsy.exe"
 
     if ($Package) {
@@ -61,7 +66,7 @@ try {
 
         # The app is unpackaged and self-contained: everything it needs is in the output folder.
         # Leave out linker by-products and debug symbols (those go into a separate zip).
-        $skip = '*.pdb', '*.ilk', '*.exp', '*.lib'
+        $skip = '*.pdb', '*.ilk', '*.exp', '*.lib', 'built-with-packages.config'
         Copy-Item (Join-Path $out '*') $stage -Recurse -Exclude $skip
         Get-ChildItem $stage -Recurse -File -Include $skip | Remove-Item
 
